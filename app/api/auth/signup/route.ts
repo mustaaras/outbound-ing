@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { sendWelcomeEmail } from "@/lib/transactional-email";
 
 const signupSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(80),
@@ -40,6 +41,10 @@ export async function POST(req: Request) {
       },
       select: { id: true, email: true, name: true },
     });
+
+    void sendWelcomeEmail({ to: email, name: parsed.data.name }).catch((err) =>
+      console.error("[Brevo] Welcome email failed:", err)
+    );
 
     return NextResponse.json({ ok: true, user }, { status: 201 });
   } catch (err: unknown) {

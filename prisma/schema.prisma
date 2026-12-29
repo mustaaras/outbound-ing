@@ -13,6 +13,8 @@ model User {
   name                 String?
   email                String             @unique
   password             String?
+  passwordResetToken   String?            @unique
+  passwordResetExpires DateTime?
   senderName           String?
   planTier             String             @default("free") // free | starter | pro
   stripeCustomerId     String?            @unique

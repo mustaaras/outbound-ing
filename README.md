@@ -49,3 +49,17 @@ Events to listen for:
 - `customer.subscription.deleted`
 
 Set `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_STARTER_MONTHLY`, and `STRIPE_PRICE_PRO_MONTHLY`.
+
+## Transactional Emails (Brevo SMTP)
+
+Verify `outbound.ing` as a sending domain in Brevo (SPF/DKIM), then set:
+
+- `BREVO_SMTP_HOST` (default `smtp-relay.brevo.com`)
+- `BREVO_SMTP_PORT` (default `587`)
+- `BREVO_SMTP_USER`
+- `BREVO_SMTP_PASS`
+- `BREVO_FROM_NAME` (default `outbound.ing`)
+- `BREVO_FROM_ADDRESS` (default `notifications@outbound.ing`)
+- `BREVO_REPLY_TO` (default `support@outbound.ing`)
+
+Sends branded welcome emails, 1-hour password reset links (`/forgot-password`), plan upgrade confirmations, and instant buyer reply alerts when IMAP sync detects a reply.

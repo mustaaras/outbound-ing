@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { db } from "@/lib/db";
 import { getStripe, getTierForPriceId, isStripeConfigured } from "@/lib/stripe";
+import { PLANS } from "@/lib/plans";
+import { sendSubscriptionUpgradedEmail } from "@/lib/transactional-email";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +44,8 @@ export async function POST(req: Request) {
         const userId = session.metadata?.userId;
         const tier = session.metadata?.tier || "starter";
         if (userId) {
-          await db.user.update({
+          const planKey = tier === "pro" ? "pro" : "starter";
+          const updatedUser = await db.user.update({
             where: { id: userId },
             data: {
               stripeCustomerId:
@@ -53,10 +56,20 @@ export async function POST(req: Request) {
                 typeof session.subscription === "string"
                   ? session.subscription
                   : undefined,
-              planTier: tier === "pro" ? "pro" : "starter",
+              planTier: planKey,
               subscriptionStatus: "active",
             },
+            select: { email: true, name: true },
           });
+          const plan = PLANS[planKey];
+          void sendSubscriptionUpgradedEmail({
+            to: updatedUser.email,
+            name: updatedUser.name,
+            planName: plan.name,
+            priceMonthly: plan.priceMonthly,
+          }).catch((err) =>
+            console.error("[Brevo] Upgrade email failed:", err)
+          );
         }
         break;
       }

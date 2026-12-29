@@ -4,6 +4,7 @@ import {
   getDecryptedUserMailboxes,
   type DecryptedMailbox,
 } from "@/lib/outbound/mailer";
+import { sendReplyDetectedEmail } from "@/lib/transactional-email";
 
 const IMAP_SYNC_INTERVAL_MS = Math.max(
   60_000,
@@ -640,7 +641,7 @@ async function syncSingleMailbox(
           status: { in: ["sent", "followed_up", "queued"] },
           campaign: { userId },
         },
-        select: { id: true, campaignId: true, domainName: true },
+        select: { id: true, campaignId: true, domainName: true, sellDomain: true },
       });
       if (matchedJobs.length === 0) {
         replyEligibleTargets.delete(senderEmail);
@@ -705,6 +706,21 @@ async function syncSingleMailbox(
               },
             })
             .catch(() => undefined);
+        }
+        const owner = await db.user.findUnique({
+          where: { id: userId },
+          select: { email: true, name: true },
+        });
+        if (owner?.email) {
+          const primary = matchedJobs[0];
+          void sendReplyDetectedEmail({
+            to: owner.email,
+            name: owner.name,
+            sellDomain: primary.sellDomain || primary.domainName,
+            prospectDomain: primary.domainName,
+            prospectEmail: senderEmail,
+            snippet,
+          }).catch((err) => console.error("[Brevo] Reply alert failed:", err));
         }
         repliesFound += matchedJobs.length;
       }
