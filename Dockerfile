@@ -20,6 +20,7 @@ ENV AUTH_SECRET="build-time-placeholder-secret-key-min-32-chars"
 ENV ENCRYPTION_KEY="0000000000000000000000000000000000000000000000000000000000000000"
 
 RUN npx prisma generate
+RUN mkdir -p /app/public
 RUN npm run build
 
 FROM base AS runner
@@ -30,7 +31,7 @@ ENV NODE_ENV=production
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
 
-COPY --from=builder /app/public ./public
+COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules ./node_modules
 
