@@ -40,7 +40,8 @@ interface IntegrationState {
 export default function PortfolioPage() {
   const [domains, setDomains] = useState<PortfolioDomain[]>([]);
   const [integrations, setIntegrations] = useState<IntegrationState | null>(null);
-  const [maxDomains, setMaxDomains] = useState(25);
+  const [maxDomains, setMaxDomains] = useState(5);
+  const [syncAllowed, setSyncAllowed] = useState(true);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -61,6 +62,7 @@ export default function PortfolioPage() {
       setDomains(data.domains || []);
       setIntegrations(data.integrations || null);
       if (data.plan?.maxDomains) setMaxDomains(data.plan.maxDomains);
+      setSyncAllowed(data.plan?.marketplaceSyncEnabled !== false);
     } catch (e: unknown) {
       setNotice({
         type: "err",
@@ -169,42 +171,53 @@ export default function PortfolioPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {integrations?.spaceshipConnected ? (
-            <button
-              type="button"
-              onClick={() => handleSync("spaceship")}
-              disabled={syncing !== null}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${syncing === "spaceship" ? "animate-spin" : ""}`} />
-              Sync Spaceship
-            </button>
-          ) : (
+          {!syncAllowed ? (
             <Link
-              href="/dashboard/integrations"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:text-white"
+              href="/dashboard/billing"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs font-medium text-amber-500 hover:bg-amber-500/20 dark:text-amber-300"
             >
-              Connect Spaceship
+              Unlock Afternic & Spaceship Sync ($5/mo)
             </Link>
-          )}
+          ) : (
+            <>
+              {integrations?.spaceshipConnected ? (
+                <button
+                  type="button"
+                  onClick={() => handleSync("spaceship")}
+                  disabled={syncing !== null}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${syncing === "spaceship" ? "animate-spin" : ""}`} />
+                  Sync Spaceship
+                </button>
+              ) : (
+                <Link
+                  href="/dashboard/integrations"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:text-white"
+                >
+                  Connect Spaceship
+                </Link>
+              )}
 
-          {integrations?.afternicConnected ? (
-            <button
-              type="button"
-              onClick={() => handleSync("afternic")}
-              disabled={syncing !== null}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${syncing === "afternic" ? "animate-spin" : ""}`} />
-              Sync Afternic
-            </button>
-          ) : (
-            <Link
-              href="/dashboard/integrations"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:text-white"
-            >
-              Connect Afternic
-            </Link>
+              {integrations?.afternicConnected ? (
+                <button
+                  type="button"
+                  onClick={() => handleSync("afternic")}
+                  disabled={syncing !== null}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${syncing === "afternic" ? "animate-spin" : ""}`} />
+                  Sync Afternic
+                </button>
+              ) : (
+                <Link
+                  href="/dashboard/integrations"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:text-white"
+                >
+                  Connect Afternic
+                </Link>
+              )}
+            </>
           )}
 
           <button

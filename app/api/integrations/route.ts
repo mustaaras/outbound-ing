@@ -32,6 +32,7 @@ export async function GET() {
   });
 
   return NextResponse.json({
+    marketplaceSyncEnabled: user.plan.marketplaceSyncEnabled,
     spaceship: {
       connected: Boolean(row?.spaceshipApiKey && row?.spaceshipApiSecret),
       maskedKey: maskSecret(row?.spaceshipApiKey),
@@ -70,6 +71,16 @@ export async function PUT(req: Request) {
             : { afternicApiKey: null, afternicApiSecret: null },
       });
       return NextResponse.json({ success: true, disconnected: true });
+    }
+
+    if (!user.plan.marketplaceSyncEnabled) {
+      return NextResponse.json(
+        {
+          error:
+            "Afternic & Spaceship API sync requires Starter ($5/mo) or Pro. Upgrade under Billing to enable.",
+        },
+        { status: 403 }
+      );
     }
 
     const apiKey = String(body?.apiKey || "").trim();

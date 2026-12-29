@@ -10,7 +10,7 @@ Standalone, multi-tenant domain outbound SaaS built with **Next.js 16**, **React
 - **AI Domain Analysis & Pitch Generation**: Supports Gemini, Groq (with auto-fallback), OpenRouter, OpenAI, and Ollama, with deterministic fallback templates.
 - **BYO Encrypted SMTP/IMAP Mailboxes**: Connect Gmail/Google Workspace App Passwords, Outlook, Zoho, Fastmail, or custom SMTP/IMAP. Credentials are encrypted at rest with AES-256-GCM.
 - **24/7 In-Process Worker & Portfolio Autopilot**: Automatically pauses sold/delisted domains, rotates across connected mailboxes, enforces per-user daily caps and send gaps, detects bounces/replies/opt-outs via read-only IMAP (`EXAMINE` + `BODY.PEEK`), and sends timed follow-ups.
-- **Stripe SaaS Plans**: Free ($0/mo), Starter ($29/mo), and Pro ($79/mo) with hard usage limits and Billing Portal.
+- **Stripe SaaS Plans**: Free ($0/mo), Starter ($5/mo), and Pro ($12/mo) with hard usage limits and Billing Portal.
 
 ## Quick Start (Local)
 

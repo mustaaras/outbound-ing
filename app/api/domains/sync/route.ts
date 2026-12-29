@@ -11,6 +11,15 @@ export async function POST(req: Request) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    if (!user.plan.marketplaceSyncEnabled) {
+      return NextResponse.json(
+        {
+          error:
+            "Afternic & Spaceship API sync requires Starter ($5/mo) or Pro. Upgrade under Billing to enable.",
+        },
+        { status: 403 }
+      );
+    }
 
     const body = await req.json().catch(() => ({}));
     const rawProviders = Array.isArray(body?.providers)

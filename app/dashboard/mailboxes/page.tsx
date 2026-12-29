@@ -50,7 +50,7 @@ export default function MailboxesPage() {
   const [mailboxes, setMailboxes] = useState<MailboxItem[]>([]);
   const [presets, setPresets] = useState<Record<string, Preset>>({});
   const [maxMailboxes, setMaxMailboxes] = useState(1);
-  const [planDailyCap, setPlanDailyCap] = useState(15);
+  const [planDailyCap, setPlanDailyCap] = useState(10);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);

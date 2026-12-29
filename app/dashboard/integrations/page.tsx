@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 import {
   CheckCircle2,
   AlertCircle,
@@ -21,6 +22,7 @@ interface ProviderStatus {
 export default function IntegrationsPage() {
   const [spaceship, setSpaceship] = useState<ProviderStatus | null>(null);
   const [afternic, setAfternic] = useState<ProviderStatus | null>(null);
+  const [syncEnabled, setSyncEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
@@ -39,6 +41,7 @@ export default function IntegrationsPage() {
       const data = await res.json();
       setSpaceship(data.spaceship);
       setAfternic(data.afternic);
+      setSyncEnabled(data.marketplaceSyncEnabled !== false);
     } finally {
       setLoading(false);
     }
@@ -142,6 +145,28 @@ export default function IntegrationsPage() {
         Read-only portfolio sync. All API keys and secrets are encrypted at rest using AES-256-GCM and never exposed to the browser.
       </div>
 
+      {!syncEnabled && (
+        <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3">
+            <Lock className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+            <div>
+              <p className="text-sm font-medium text-amber-300">
+                Afternic & Spaceship API sync is available on Starter ($5/mo) & Pro ($12/mo) plans
+              </p>
+              <p className="text-xs text-amber-200/70">
+                On the Free plan you can add up to 5 domains manually under Portfolio. Upgrade to unlock live marketplace sync and Autopilot.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/dashboard/billing"
+            className="shrink-0 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400"
+          >
+            View Plans
+          </Link>
+        </div>
+      )}
+
       {notice && (
         <div
           className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
@@ -190,7 +215,7 @@ export default function IntegrationsPage() {
                 <button
                   type="button"
                   onClick={() => syncNow("spaceship")}
-                  disabled={ssBusy}
+                  disabled={!syncEnabled || ssBusy}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-60"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${ssBusy ? "animate-spin" : ""}`} />
@@ -226,7 +251,7 @@ export default function IntegrationsPage() {
             <button
               type="button"
               onClick={() => saveProvider("spaceship")}
-              disabled={ssBusy || !ssKey.trim() || !ssSecret.trim()}
+              disabled={!syncEnabled || ssBusy || !ssKey.trim() || !ssSecret.trim()}
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-sm font-medium text-emerald-500 hover:bg-emerald-500/20 disabled:opacity-50"
             >
               {ssBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
@@ -269,7 +294,7 @@ export default function IntegrationsPage() {
                 <button
                   type="button"
                   onClick={() => syncNow("afternic")}
-                  disabled={anBusy}
+                  disabled={!syncEnabled || anBusy}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-60"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${anBusy ? "animate-spin" : ""}`} />
@@ -305,7 +330,7 @@ export default function IntegrationsPage() {
             <button
               type="button"
               onClick={() => saveProvider("afternic")}
-              disabled={anBusy || !anKey.trim() || !anSecret.trim()}
+              disabled={!syncEnabled || anBusy || !anKey.trim() || !anSecret.trim()}
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm font-medium text-amber-400 hover:bg-amber-500/20 disabled:opacity-50"
             >
               {anBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}

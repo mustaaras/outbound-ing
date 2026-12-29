@@ -28,7 +28,7 @@ export default function AutopilotPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [autopilotAllowed, setAutopilotAllowed] = useState(false);
-  const [planDailyCap, setPlanDailyCap] = useState(15);
+  const [planDailyCap, setPlanDailyCap] = useState(10);
   const [mailboxCount, setMailboxCount] = useState(0);
   const [summary, setSummary] = useState<{
     totalAvailable: number;
@@ -56,7 +56,7 @@ export default function AutopilotPage() {
       if (!res.ok) throw new Error("Failed to load autopilot");
       const data = await res.json();
       setAutopilotAllowed(Boolean(data.plan?.autopilotEnabled));
-      setPlanDailyCap(data.plan?.dailySendCap || 15);
+      setPlanDailyCap(data.plan?.dailySendCap || 10);
       setMailboxCount(data.mailboxCount || 0);
       setSummary({
         totalAvailable: data.totalAvailable,
@@ -164,7 +164,7 @@ export default function AutopilotPage() {
             <Lock className="mt-0.5 h-5 w-5 text-amber-400" />
             <div>
               <p className="text-sm font-medium text-amber-300">
-                Autopilot is available on Starter & Pro plans
+                Autopilot is available on Starter ($5/mo) & Pro ($12/mo) plans
               </p>
               <p className="text-xs text-amber-200/70">
                 You can configure your defaults now and upgrade when you're ready for hands-free 24/7 campaigns.
