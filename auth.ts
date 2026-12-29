@@ -69,12 +69,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
       return true;
     },
-    async jwt({ token, user }) {
+    async jwt({ token, user, account }) {
       if (user?.id) {
         token.id = user.id;
       }
       if (user?.email) {
         token.email = user.email;
+      }
+      if (account?.provider === "google" && token.email) {
+        const dbUser = await db.user.findUnique({
+          where: { email: String(token.email).trim().toLowerCase() },
+          select: { id: true },
+        });
+        if (dbUser?.id) {
+          token.id = dbUser.id;
+        }
       }
       return token;
     },
