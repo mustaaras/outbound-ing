@@ -11,6 +11,7 @@ export const metadata: Metadata = {
     "Bulk import or sync your domains from Afternic and Spaceship SellerHub, discover real end-user buyers across 8 live sources, verify emails, and send personalized outreach from your own mailbox.",
   icons: {
     icon: "/favicon.svg",
+    apple: "/apple-touch-icon.png",
   },
 };
 
