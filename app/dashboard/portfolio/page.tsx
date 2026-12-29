@@ -1,0 +1,449 @@
+"use client";
+
+import { useState, useEffect, useCallback, useRef } from "react";
+import Link from "next/link";
+import {
+  Plus,
+  RefreshCw,
+  Upload,
+  Loader2,
+  Trash2,
+  Search,
+  Send,
+  ShieldAlert,
+  X,
+  CheckCircle2,
+  AlertCircle,
+} from "lucide-react";
+import { formatCurrency, formatRelativeTime } from "@/lib/utils";
+
+interface PortfolioDomain {
+  id: string;
+  name: string;
+  askingPrice: number | null;
+  expiresAt: string | null;
+  source: string;
+  status: string;
+  lastSyncedAt: string | null;
+  safetyBlocked: boolean;
+  safetyReason: string | null;
+  campaign: { id: string; status: string; phase: string } | null;
+}
+
+interface IntegrationState {
+  spaceshipConnected: boolean;
+  spaceshipLastSyncAt: string | null;
+  afternicConnected: boolean;
+  afternicLastSyncAt: string | null;
+}
+
+export default function PortfolioPage() {
+  const [domains, setDomains] = useState<PortfolioDomain[]>([]);
+  const [integrations, setIntegrations] = useState<IntegrationState | null>(null);
+  const [maxDomains, setMaxDomains] = useState(25);
+  const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [sourceFilter, setSourceFilter] = useState("all");
+  const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  // Bulk modal
+  const [showBulk, setShowBulk] = useState(false);
+  const [bulkText, setBulkText] = useState("");
+  const [importing, setImporting] = useState(false);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const loadPortfolio = useCallback(async () => {
+    try {
+      const res = await fetch("/api/domains", { cache: "no-store" });
+      if (!res.ok) throw new Error("Failed to load portfolio");
+      const data = await res.json();
+      setDomains(data.domains || []);
+      setIntegrations(data.integrations || null);
+      if (data.plan?.maxDomains) setMaxDomains(data.plan.maxDomains);
+    } catch (e: unknown) {
+      setNotice({
+        type: "err",
+        text: e instanceof Error ? e.message : "Failed to load",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPortfolio();
+  }, [loadPortfolio]);
+
+  async function handleSync(provider: "spaceship" | "afternic") {
+    setSyncing(provider);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/domains/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ providers: [provider] }),
+      });
+      const data = await res.json();
+      const r = data?.results?.[0];
+      if (!res.ok || !r?.ok) {
+        setNotice({
+          type: "err",
+          text: r?.error || data?.error || `${provider} sync failed`,
+        });
+      } else {
+        setNotice({
+          type: "ok",
+          text: `${provider === "spaceship" ? "Spaceship SellerHub" : "Afternic"} synced: +${r.added} added, ${r.updated} updated, ${r.delisted} delisted${r.skippedLimit ? ` (${r.skippedLimit} skipped by plan limit)` : ""}.`,
+        });
+        await loadPortfolio();
+      }
+    } catch {
+      setNotice({ type: "err", text: "Network error during sync." });
+    } finally {
+      setSyncing(null);
+    }
+  }
+
+  async function handleBulkImport() {
+    if (!bulkText.trim()) return;
+    setImporting(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/domains/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: bulkText }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setNotice({ type: "err", text: data?.error || "Bulk import failed" });
+      } else {
+        setNotice({
+          type: "ok",
+          text: `Imported: +${data.added} added, ${data.updated} updated${data.skippedLimit ? `, ${data.skippedLimit} skipped (plan limit ${data.maxDomains})` : ""}${data.invalidLines?.length ? `, ${data.invalidLines.length} invalid skipped` : ""}.`,
+        });
+        setBulkText("");
+        setShowBulk(false);
+        await loadPortfolio();
+      }
+    } catch {
+      setNotice({ type: "err", text: "Network error during import." });
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function handleDelete(id: string) {
+    if (!confirm("Remove this domain from your portfolio?")) return;
+    await fetch(`/api/domains?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    await loadPortfolio();
+  }
+
+  function onFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      setBulkText(String(reader.result || ""));
+    };
+    reader.readAsText(file);
+  }
+
+  const filtered = domains.filter((d) => {
+    const matchSearch =
+      !search.trim() || d.name.toLowerCase().includes(search.trim().toLowerCase());
+    const matchSource = sourceFilter === "all" || d.source === sourceFilter;
+    return matchSearch && matchSource;
+  });
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">
+            Domain Portfolio
+          </h1>
+          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+            {domains.length} / {maxDomains} domains · Bulk import CSV/TXT or sync live from Spaceship & Afternic.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {integrations?.spaceshipConnected ? (
+            <button
+              type="button"
+              onClick={() => handleSync("spaceship")}
+              disabled={syncing !== null}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${syncing === "spaceship" ? "animate-spin" : ""}`} />
+              Sync Spaceship
+            </button>
+          ) : (
+            <Link
+              href="/dashboard/integrations"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:text-white"
+            >
+              Connect Spaceship
+            </Link>
+          )}
+
+          {integrations?.afternicConnected ? (
+            <button
+              type="button"
+              onClick={() => handleSync("afternic")}
+              disabled={syncing !== null}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${syncing === "afternic" ? "animate-spin" : ""}`} />
+              Sync Afternic
+            </button>
+          ) : (
+            <Link
+              href="/dashboard/integrations"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:text-white"
+            >
+              Connect Afternic
+            </Link>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowBulk(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Bulk Add Domains
+          </button>
+        </div>
+      </div>
+
+      {notice && (
+        <div
+          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
+            notice.type === "ok"
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+              : "border-red-500/30 bg-red-500/10 text-red-400"
+          }`}
+        >
+          {notice.type === "ok" ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+          ) : (
+            <AlertCircle className="h-4 w-4 shrink-0" />
+          )}
+          {notice.text}
+        </div>
+      )}
+
+      {/* Search & filters */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative flex-1 max-w-md">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search domains..."
+            className="w-full rounded-lg border border-zinc-200 bg-white py-2 pl-9 pr-3 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {["all", "spaceship", "afternic", "bulk", "manual"].map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => setSourceFilter(s)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize ${
+                sourceFilter === s
+                  ? "bg-emerald-500/15 text-emerald-500"
+                  : "text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/5"
+              }`}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Sync timestamps */}
+      {(integrations?.spaceshipLastSyncAt || integrations?.afternicLastSyncAt) && (
+        <div className="flex flex-wrap gap-4 text-xs text-zinc-500">
+          {integrations.spaceshipLastSyncAt && (
+            <span>Spaceship synced {formatRelativeTime(integrations.spaceshipLastSyncAt)}</span>
+          )}
+          {integrations.afternicLastSyncAt && (
+            <span>Afternic synced {formatRelativeTime(integrations.afternicLastSyncAt)}</span>
+          )}
+        </div>
+      )}
+
+      {/* Table */}
+      <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-white/10 dark:bg-white/[0.03]">
+        {loading ? (
+          <div className="flex justify-center py-12">
+            <Loader2 className="h-6 w-6 animate-spin text-emerald-500" />
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="p-12 text-center">
+            <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+              No domains found
+            </p>
+            <p className="mt-1 text-xs text-zinc-500">
+              Click “Bulk Add Domains” or sync from Spaceship SellerHub / Afternic.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-zinc-200 text-xs uppercase text-zinc-500 dark:border-white/10">
+                <tr>
+                  <th className="px-5 py-3">Domain</th>
+                  <th className="px-4 py-3">Asking</th>
+                  <th className="px-4 py-3">Source</th>
+                  <th className="px-4 py-3">Expires</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-5 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-200 dark:divide-white/5">
+                {filtered.map((d) => (
+                  <tr key={d.id} className="hover:bg-zinc-50 dark:hover:bg-white/[0.02]">
+                    <td className="px-5 py-3">
+                      <div className="flex items-center gap-2 font-medium text-zinc-900 dark:text-white">
+                        {d.name}
+                        {d.safetyBlocked && (
+                          <span
+                            className="inline-flex items-center gap-1 rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-medium text-red-400"
+                            title={d.safetyReason || "Trademark guard"}
+                          >
+                            <ShieldAlert className="h-3 w-3" />
+                            Guard
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 font-medium text-emerald-500">
+                      {formatCurrency(d.askingPrice)}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="rounded bg-zinc-100 px-2 py-0.5 text-xs capitalize text-zinc-600 dark:bg-white/10 dark:text-zinc-300">
+                        {d.source}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-zinc-500">
+                      {d.expiresAt ? new Date(d.expiresAt).toLocaleDateString() : "—"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${
+                          d.status === "active"
+                            ? "bg-emerald-500/15 text-emerald-400"
+                            : d.status === "delisted"
+                              ? "bg-amber-500/15 text-amber-400"
+                              : "bg-zinc-500/15 text-zinc-400"
+                        }`}
+                      >
+                        {d.status}
+                      </span>
+                      {d.campaign && (
+                        <span className="ml-2 text-[11px] text-zinc-500">
+                          ({d.campaign.status})
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-5 py-3 text-right">
+                      <div className="inline-flex items-center gap-2">
+                        <Link
+                          href={`/dashboard?domain=${encodeURIComponent(d.name)}${d.askingPrice ? `&price=${d.askingPrice}` : ""}`}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-500 hover:bg-emerald-500/20"
+                        >
+                          <Send className="h-3 w-3" />
+                          Launch
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(d.id)}
+                          className="rounded p-1 text-zinc-500 hover:text-red-400"
+                          title="Delete domain"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Bulk Add Modal */}
+      {showBulk && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#0f0f13] p-6 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold text-white">
+                Bulk Add Domains
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowBulk(false)}
+                className="rounded-lg p-1 text-zinc-400 hover:bg-white/10"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="mt-2 text-xs text-zinc-400">
+              One domain per line. Optionally include asking price and expiry date:
+              <code className="ml-1 rounded bg-white/10 px-1 py-0.5 text-emerald-300">
+                acme.com, 2500, 2027-06-01
+              </code>
+            </p>
+            <div className="mt-3">
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".csv,.txt"
+                onChange={onFileSelected}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-white/10"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Upload CSV / TXT
+              </button>
+            </div>
+            <textarea
+              rows={9}
+              value={bulkText}
+              onChange={(e) => setBulkText(e.target.value)}
+              placeholder={"cloudpulse.com, 4900\nnextflow.io, 1800\nbrandspark.ai"}
+              className="mt-3 w-full rounded-lg border border-white/10 bg-white/5 p-3 font-mono text-xs text-white placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowBulk(false)}
+                className="rounded-lg border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/5"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={importing || !bulkText.trim()}
+                onClick={handleBulkImport}
+                className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-60"
+              >
+                {importing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Import Domains
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

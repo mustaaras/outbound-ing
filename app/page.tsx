@@ -1,0 +1,331 @@
+import Link from "next/link";
+import {
+  ArrowRight,
+  Bot,
+  Check,
+  Globe,
+  Inbox,
+  Lock,
+  MailCheck,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Zap,
+} from "lucide-react";
+import { BrandLogo } from "@/components/brand-logo";
+import { PLANS } from "@/lib/plans";
+
+const PIPELINE = [
+  {
+    step: "01",
+    title: "Sync Portfolio",
+    desc: "Bulk paste CSV/TXT or pull active listings straight from Afternic v3 & Spaceship SellerHub.",
+    icon: RefreshCw,
+  },
+  {
+    step: "02",
+    title: "8-Scope Discovery",
+    desc: "Scans taken TLDs, crt.sh certs, GitHub, Hacker News, App Store, directories, local biz & web.",
+    icon: Search,
+  },
+  {
+    step: "03",
+    title: "Verify Emails",
+    desc: "MX, disposable, trap & mailbox verification with automatic candidate fallback to stop bounces.",
+    icon: MailCheck,
+  },
+  {
+    step: "04",
+    title: "AI Personalization",
+    desc: "Writes plain-text 1-to-1 owner pitches tailored to each prospect's live site and product.",
+    icon: Sparkles,
+  },
+  {
+    step: "05",
+    title: "Send & Track Replies",
+    desc: "Sends from your own encrypted SMTP mailbox with read-only IMAP reply/bounce detection.",
+    icon: Inbox,
+  },
+];
+
+const SCOPES = [
+  "Taken TLDs",
+  "Certificate Transparency (crt.sh)",
+  "GitHub Repos & Orgs",
+  "Hacker News Launches",
+  "App Store Developers",
+  "Software Directories",
+  "Local Businesses (OSM)",
+  "Web Keyword Search",
+];
+
+export default function LandingPage() {
+  const planList = Object.values(PLANS);
+
+  return (
+    <div className="min-h-screen bg-[#09090b] text-zinc-100">
+      {/* Header */}
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#09090b]/85 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+          <Link href="/">
+            <BrandLogo />
+          </Link>
+          <nav className="hidden items-center gap-7 text-sm text-zinc-400 md:flex">
+            <a href="#pipeline" className="hover:text-white">
+              How it works
+            </a>
+            <a href="#integrations" className="hover:text-white">
+              Integrations
+            </a>
+            <a href="#pricing" className="hover:text-white">
+              Pricing
+            </a>
+          </nav>
+          <div className="flex items-center gap-3">
+            <Link
+              href="/login"
+              className="rounded-lg px-3.5 py-2 text-sm font-medium text-zinc-300 hover:text-white"
+            >
+              Sign in
+            </Link>
+            <Link
+              href="/signup"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400"
+            >
+              Start free
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      {/* Hero */}
+      <section className="relative overflow-hidden border-b border-white/10 py-20 sm:py-28">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(16,185,129,0.16),transparent_55%)]" />
+        <div className="relative mx-auto max-w-4xl px-4 text-center sm:px-6">
+          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1 text-xs font-medium text-emerald-300">
+            <Zap className="h-3.5 w-3.5" />
+            Built for domain investors & brokers
+          </div>
+          <h1 className="text-4xl font-bold tracking-tight text-white sm:text-6xl">
+            Turn your domain portfolio into direct end-user sales on{" "}
+            <span className="bg-gradient-to-r from-emerald-400 to-teal-300 bg-clip-text text-transparent">
+              autopilot
+            </span>
+          </h1>
+          <p className="mx-auto mt-6 max-w-2xl text-lg text-zinc-400">
+            Bulk upload your domains or sync straight from{" "}
+            <strong className="text-zinc-200">Afternic</strong> and{" "}
+            <strong className="text-zinc-200">Spaceship SellerHub</strong>. Our
+            autonomous engine finds qualified buyers, verifies their email, and
+            sends human-sounding outreach from your own mailbox.
+          </p>
+          <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <Link
+              href="/signup"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-6 py-3.5 text-sm font-semibold text-zinc-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 sm:w-auto"
+            >
+              Launch your first campaign
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+            <a
+              href="#pipeline"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-6 py-3.5 text-sm font-medium text-zinc-200 transition hover:bg-white/10 sm:w-auto"
+            >
+              See how the engine works
+            </a>
+          </div>
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-zinc-500">
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+              AES-256-GCM encrypted credentials
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Lock className="h-3.5 w-3.5 text-emerald-400" />
+              Zero marketplace lock-in
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Bot className="h-3.5 w-3.5 text-emerald-400" />
+              24/7 background autopilot
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* Pipeline */}
+      <section id="pipeline" className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
+        <div className="mb-12 text-center">
+          <h2 className="text-3xl font-bold tracking-tight text-white">
+            Five-stage autonomous outbound pipeline
+          </h2>
+          <p className="mt-3 text-zinc-400">
+            Set your domains once. Let the worker handle discovery, verification,
+            pacing, follow-ups, and reply detection.
+          </p>
+        </div>
+        <div className="grid gap-4 md:grid-cols-5">
+          {PIPELINE.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.step}
+                className="rounded-2xl border border-white/10 bg-white/[0.03] p-5"
+              >
+                <div className="mb-4 flex items-center justify-between">
+                  <span className="rounded-lg bg-emerald-500/10 p-2 text-emerald-400">
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  <span className="font-mono text-xs text-zinc-500">
+                    {item.step}
+                  </span>
+                </div>
+                <h3 className="font-semibold text-white">{item.title}</h3>
+                <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+                  {item.desc}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="mt-10 rounded-2xl border border-white/10 bg-white/[0.02] p-6">
+          <p className="mb-4 text-xs font-semibold uppercase tracking-wider text-emerald-400">
+            8 live buyer discovery scopes
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {SCOPES.map((scope) => (
+              <span
+                key={scope}
+                className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-zinc-300"
+              >
+                {scope}
+              </span>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Integrations */}
+      <section
+        id="integrations"
+        className="border-y border-white/10 bg-white/[0.02] py-20"
+      >
+        <div className="mx-auto grid max-w-6xl gap-6 px-4 sm:px-6 md:grid-cols-3">
+          <div className="rounded-2xl border border-white/10 bg-[#0f0f13] p-6">
+            <Globe className="h-7 w-7 text-emerald-400" />
+            <h3 className="mt-4 text-lg font-semibold text-white">
+              Spaceship SellerHub API
+            </h3>
+            <p className="mt-2 text-sm text-zinc-400">
+              One-click sync imports every active SellerHub listing with BIN
+              prices, min offers, and registrar expiry dates. Sold domains
+              auto-pause instantly.
+            </p>
+          </div>
+          <div className="rounded-2xl border border-white/10 bg-[#0f0f13] p-6">
+            <RefreshCw className="h-7 w-7 text-amber-400" />
+            <h3 className="mt-4 text-lg font-semibold text-white">
+              Afternic v3 Portfolio Sync
+            </h3>
+            <p className="mt-2 text-sm text-zinc-400">
+              Connect your Afternic API credentials to keep prices, active
+              status, and outbound queues automatically synchronized — plus bulk
+              CSV/TXT upload.
+            </p>
+          </div>
+          <div className="rounded-2xl border border-white/10 bg-[#0f0f13] p-6">
+            <Lock className="h-7 w-7 text-teal-400" />
+            <h3 className="mt-4 text-lg font-semibold text-white">
+              Your Own Mailboxes
+            </h3>
+            <p className="mt-2 text-sm text-zinc-400">
+              Connect Gmail, Workspace, Outlook, Zoho, Fastmail, or custom SMTP
+              with AES-256-GCM encryption. Read-only IMAP detects bounces and
+              replies without touching your inbox state.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Pricing */}
+      <section id="pricing" className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
+        <div className="mb-12 text-center">
+          <h2 className="text-3xl font-bold tracking-tight text-white">
+            Simple, flat pricing
+          </h2>
+          <p className="mt-3 text-zinc-400">
+            Zero sales commissions. Keep 100% of every domain deal you close.
+          </p>
+        </div>
+        <div className="grid gap-6 md:grid-cols-3">
+          {planList.map((plan) => {
+            const featured = plan.id === "starter";
+            return (
+              <div
+                key={plan.id}
+                className={`flex flex-col rounded-2xl border p-7 ${
+                  featured
+                    ? "border-emerald-500/50 bg-emerald-500/[0.06]"
+                    : "border-white/10 bg-white/[0.03]"
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-semibold text-white">
+                    {plan.name}
+                  </h3>
+                  {featured && (
+                    <span className="rounded-full bg-emerald-500 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-950">
+                      Popular
+                    </span>
+                  )}
+                </div>
+                <div className="mt-4 flex items-baseline gap-1">
+                  <span className="text-4xl font-bold text-white">
+                    ${plan.priceMonthly}
+                  </span>
+                  <span className="text-sm text-zinc-400">/month</span>
+                </div>
+                <p className="mt-3 text-sm text-zinc-400">{plan.description}</p>
+                <ul className="mt-6 flex-1 space-y-2.5 text-sm text-zinc-300">
+                  {plan.features.map((feat) => (
+                    <li key={feat} className="flex items-start gap-2">
+                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+                <Link
+                  href="/signup"
+                  className={`mt-8 inline-flex items-center justify-center rounded-xl px-4 py-3 text-sm font-semibold transition ${
+                    featured
+                      ? "bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
+                      : "border border-white/15 bg-white/5 text-white hover:bg-white/10"
+                  }`}
+                >
+                  Get started
+                </Link>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="border-t border-white/10 py-10">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-xs text-zinc-500 sm:flex-row sm:px-6">
+          <BrandLogo size="sm" />
+          <p>© {new Date().getFullYear()} outbound.ing — Autonomous Domain Outbound</p>
+          <div className="flex items-center gap-5">
+            <Link href="/login" className="hover:text-zinc-300">
+              Sign in
+            </Link>
+            <Link href="/signup" className="hover:text-zinc-300">
+              Create account
+            </Link>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

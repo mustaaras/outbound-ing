@@ -1,0 +1,580 @@
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import {
+  Mail,
+  Plus,
+  Loader2,
+  Trash2,
+  RefreshCw,
+  CheckCircle2,
+  AlertCircle,
+  ShieldCheck,
+  X,
+  Power,
+} from "lucide-react";
+
+interface MailboxItem {
+  id: string;
+  label: string;
+  fromName: string;
+  fromAddress: string;
+  replyTo: string | null;
+  provider: string;
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  smtpUser: string;
+  imapHost: string | null;
+  imapPort: number;
+  imapEnabled: boolean;
+  dailyCap: number;
+  sentToday: number;
+  isActive: boolean;
+  lastVerifiedAt: string | null;
+  lastError: string | null;
+}
+
+interface Preset {
+  id: string;
+  label: string;
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  imapHost: string;
+  imapPort: number;
+  tip: string;
+}
+
+export default function MailboxesPage() {
+  const [mailboxes, setMailboxes] = useState<MailboxItem[]>([]);
+  const [presets, setPresets] = useState<Record<string, Preset>>({});
+  const [maxMailboxes, setMaxMailboxes] = useState(1);
+  const [planDailyCap, setPlanDailyCap] = useState(15);
+  const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  // Modal state
+  const [showAdd, setShowAdd] = useState(false);
+  const [provider, setProvider] = useState("gmail");
+  const [fromName, setFromName] = useState("");
+  const [fromAddress, setFromAddress] = useState("");
+  const [smtpHost, setSmtpHost] = useState("smtp.gmail.com");
+  const [smtpPort, setSmtpPort] = useState(587);
+  const [smtpSecure, setSmtpSecure] = useState(false);
+  const [smtpUser, setSmtpUser] = useState("");
+  const [smtpPass, setSmtpPass] = useState("");
+  const [imapHost, setImapHost] = useState("imap.gmail.com");
+  const [imapPort, setImapPort] = useState(993);
+  const [imapEnabled, setImapEnabled] = useState(true);
+  const [dailyCap, setDailyCap] = useState(40);
+  const [saving, setSaving] = useState(false);
+  const [testingForm, setTestingForm] = useState(false);
+  const [formTestResult, setFormTestResult] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch("/api/mailboxes", { cache: "no-store" });
+      if (!res.ok) throw new Error("Failed to load mailboxes");
+      const data = await res.json();
+      setMailboxes(data.mailboxes || []);
+      setPresets(data.presets || {});
+      if (data.plan?.maxMailboxes) setMaxMailboxes(data.plan.maxMailboxes);
+      if (data.plan?.dailySendCap) setPlanDailyCap(data.plan.dailySendCap);
+    } catch (e: unknown) {
+      setNotice({ type: "err", text: e instanceof Error ? e.message : "Load failed" });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  function applyPreset(id: string) {
+    setProvider(id);
+    const p = presets[id];
+    if (!p) return;
+    setSmtpHost(p.smtpHost);
+    setSmtpPort(p.smtpPort);
+    setSmtpSecure(p.smtpSecure);
+    setImapHost(p.imapHost);
+    setImapPort(p.imapPort);
+    setImapEnabled(Boolean(p.imapHost));
+    setFormTestResult(null);
+  }
+
+  async function handleTestForm() {
+    setTestingForm(true);
+    setFormTestResult(null);
+    try {
+      const res = await fetch("/api/mailboxes/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider,
+          smtpHost,
+          smtpPort,
+          smtpSecure,
+          smtpUser: smtpUser || fromAddress,
+          smtpPass,
+          imapHost,
+          imapPort,
+          imapEnabled,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFormTestResult(`Error: ${data?.error || "Test failed"}`);
+      } else {
+        const smtpMsg = data.smtp?.ok ? "SMTP OK" : `SMTP Failed (${data.smtp?.error})`;
+        const imapMsg = data.imap
+          ? data.imap.ok
+            ? " · IMAP OK"
+            : ` · IMAP Failed (${data.imap.error})`
+          : "";
+        setFormTestResult(`${smtpMsg}${imapMsg}`);
+      }
+    } catch {
+      setFormTestResult("Network error during test.");
+    } finally {
+      setTestingForm(false);
+    }
+  }
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/mailboxes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider,
+          label: fromAddress,
+          fromName,
+          fromAddress,
+          smtpHost,
+          smtpPort: Number(smtpPort),
+          smtpSecure,
+          smtpUser: smtpUser || fromAddress,
+          smtpPass,
+          imapHost,
+          imapPort: Number(imapPort),
+          imapEnabled,
+          dailyCap: Number(dailyCap),
+          verified: formTestResult?.startsWith("SMTP OK") && !formTestResult.includes("Failed"),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setNotice({ type: "err", text: data?.error || "Failed to connect mailbox" });
+      } else {
+        setNotice({ type: "ok", text: `Connected ${fromAddress} (credentials encrypted with AES-256-GCM).` });
+        setShowAdd(false);
+        setFromAddress("");
+        setSmtpUser("");
+        setSmtpPass("");
+        setFormTestResult(null);
+        await load();
+      }
+    } catch {
+      setNotice({ type: "err", text: "Network error while saving." });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleTestExisting(id: string) {
+    setTestingId(id);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/mailboxes/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        setNotice({ type: "ok", text: "SMTP & IMAP connection verified successfully." });
+      } else {
+        setNotice({
+          type: "err",
+          text: `Test failed: ${data.smtp?.error || data.imap?.error || data.error || "Unknown error"}`,
+        });
+      }
+      await load();
+    } finally {
+      setTestingId(null);
+    }
+  }
+
+  async function handleToggle(mb: MailboxItem) {
+    await fetch("/api/mailboxes", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: mb.id, isActive: !mb.isActive }),
+    });
+    await load();
+  }
+
+  async function handleDelete(id: string) {
+    if (!confirm("Disconnect and delete this mailbox?")) return;
+    await fetch(`/api/mailboxes?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    await load();
+  }
+
+  async function handleSyncImap() {
+    setSyncing(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/mailboxes/sync-imap", { method: "POST" });
+      const data = await res.json();
+      const s = data?.imapSync?.lastSummary || "Sync completed.";
+      setNotice({ type: "ok", text: s });
+    } catch {
+      setNotice({ type: "err", text: "IMAP sync failed." });
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  const currentPreset = presets[provider];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">
+            Sending Mailboxes
+          </h1>
+          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+            {mailboxes.length} / {maxMailboxes} connected · Encrypted at rest with AES-256-GCM.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleSyncImap}
+            disabled={syncing || mailboxes.length === 0}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
+            Sync Replies & Bounces
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAdd(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Connect Mailbox
+          </button>
+        </div>
+      </div>
+
+      {notice && (
+        <div
+          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
+            notice.type === "ok"
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+              : "border-red-500/30 bg-red-500/10 text-red-400"
+          }`}
+        >
+          {notice.type === "ok" ? <CheckCircle2 className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
+          {notice.text}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="flex justify-center py-12">
+          <Loader2 className="h-6 w-6 animate-spin text-emerald-500" />
+        </div>
+      ) : mailboxes.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-zinc-300 p-12 text-center dark:border-white/15">
+          <Mail className="mx-auto h-8 w-8 text-zinc-500" />
+          <p className="mt-3 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+            No mailboxes connected yet
+          </p>
+          <p className="mt-1 text-xs text-zinc-500">
+            Connect Gmail/Workspace, Outlook, Zoho, Fastmail, or any custom SMTP/IMAP server.
+          </p>
+        </div>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {mailboxes.map((mb) => {
+            const pct = mb.dailyCap > 0 ? Math.min(100, Math.round((mb.sentToday / mb.dailyCap) * 100)) : 0;
+            return (
+              <div
+                key={mb.id}
+                className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-white/10 dark:bg-white/[0.03]"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="truncate font-semibold text-zinc-900 dark:text-white">
+                        {mb.fromAddress}
+                      </p>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase ${
+                          mb.isActive
+                            ? "bg-emerald-500/15 text-emerald-400"
+                            : "bg-zinc-500/15 text-zinc-400"
+                        }`}
+                      >
+                        {mb.isActive ? "Active" : "Paused"}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-zinc-500">
+                      {mb.fromName} · {mb.provider} · {mb.smtpHost}:{mb.smtpPort}
+                      {mb.imapEnabled ? " · IMAP ON" : ""}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleToggle(mb)}
+                      className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-white/10 dark:hover:text-white"
+                      title={mb.isActive ? "Pause mailbox" : "Enable mailbox"}
+                    >
+                      <Power className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTestExisting(mb.id)}
+                      disabled={testingId === mb.id}
+                      className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-emerald-400 dark:hover:bg-white/10"
+                      title="Test SMTP & IMAP"
+                    >
+                      {testingId === mb.id ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <ShieldCheck className="h-4 w-4" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(mb.id)}
+                      className="rounded-lg p-1.5 text-zinc-500 hover:text-red-400"
+                      title="Delete mailbox"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-4">
+                  <div className="flex justify-between text-xs text-zinc-500">
+                    <span>Sent today</span>
+                    <span className="font-medium text-zinc-800 dark:text-zinc-200">
+                      {mb.sentToday} / {mb.dailyCap}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-emerald-500"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+
+                {mb.lastError && (
+                  <p className="mt-3 rounded-lg bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-400">
+                    {mb.lastError}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Connect Mailbox Modal */}
+      {showAdd && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-xs">
+          <form
+            onSubmit={handleSave}
+            className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#0f0f13] p-6 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold text-white">
+                Connect SMTP / IMAP Mailbox
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowAdd(false)}
+                className="rounded-lg p-1 text-zinc-400 hover:bg-white/10"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              {Object.values(presets).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => applyPreset(p.id)}
+                  className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
+                    provider === p.id
+                      ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
+                      : "border-white/10 text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  {p.label.split(" / ")[0]}
+                </button>
+              ))}
+            </div>
+
+            {currentPreset?.tip && (
+              <p className="mt-3 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+                {currentPreset.tip}
+              </p>
+            )}
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">From Name</label>
+                <input
+                  required
+                  value={fromName}
+                  onChange={(e) => setFromName(e.target.value)}
+                  placeholder="Alex Rivera"
+                  className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">Email Address</label>
+                <input
+                  type="email"
+                  required
+                  value={fromAddress}
+                  onChange={(e) => setFromAddress(e.target.value)}
+                  placeholder="alex@yourdomain.com"
+                  className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">SMTP User (optional if same)</label>
+                <input
+                  value={smtpUser}
+                  onChange={(e) => setSmtpUser(e.target.value)}
+                  placeholder={fromAddress || "username"}
+                  className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">App Password / SMTP Pass</label>
+                <input
+                  type="password"
+                  required
+                  value={smtpPass}
+                  onChange={(e) => setSmtpPass(e.target.value)}
+                  placeholder="••••••••••••••••"
+                  className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">SMTP Host</label>
+                <input
+                  required
+                  value={smtpHost}
+                  onChange={(e) => setSmtpHost(e.target.value)}
+                  className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Port</label>
+                  <input
+                    type="number"
+                    required
+                    value={smtpPort}
+                    onChange={(e) => setSmtpPort(Number(e.target.value))}
+                    className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-400">Daily Cap</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={planDailyCap}
+                    value={dailyCap}
+                    onChange={(e) => setDailyCap(Number(e.target.value))}
+                    className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">IMAP Host (for replies/bounces)</label>
+                <input
+                  value={imapHost}
+                  onChange={(e) => setImapHost(e.target.value)}
+                  placeholder="imap.gmail.com"
+                  className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+              <div className="flex items-end pb-2">
+                <label className="inline-flex items-center gap-2 text-xs text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={imapEnabled}
+                    onChange={(e) => setImapEnabled(e.target.checked)}
+                    className="accent-emerald-500"
+                  />
+                  Enable read-only IMAP sync
+                </label>
+              </div>
+            </div>
+
+            {formTestResult && (
+              <p
+                className={`mt-3 rounded-lg px-3 py-2 text-xs ${
+                  formTestResult.includes("Failed") || formTestResult.startsWith("Error")
+                    ? "bg-red-500/10 text-red-400"
+                    : "bg-emerald-500/10 text-emerald-400"
+                }`}
+              >
+                {formTestResult}
+              </p>
+            )}
+
+            <div className="mt-5 flex flex-wrap justify-between gap-2">
+              <button
+                type="button"
+                onClick={handleTestForm}
+                disabled={testingForm || !smtpPass}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/10 disabled:opacity-50"
+              >
+                {testingForm && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Test Connection
+              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAdd(false)}
+                  className="rounded-lg border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/5"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-60"
+                >
+                  {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Save Mailbox
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

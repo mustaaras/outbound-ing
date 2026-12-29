@@ -1,0 +1,423 @@
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
+import {
+  Bot,
+  Loader2,
+  CheckCircle2,
+  AlertCircle,
+  Save,
+  ShieldCheck,
+  Lock,
+} from "lucide-react";
+import { formatCurrency } from "@/lib/utils";
+
+const ALL_SCOPES = [
+  { id: "taken_tlds", label: "Taken TLDs" },
+  { id: "crt_variants", label: "crt.sh Certs" },
+  { id: "github", label: "GitHub" },
+  { id: "hackernews", label: "Hacker News" },
+  { id: "appstore", label: "App Store" },
+  { id: "software_dirs", label: "Directories" },
+  { id: "local_biz", label: "Local Biz" },
+  { id: "web_keywords", label: "Web Search" },
+];
+
+export default function AutopilotPage() {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [autopilotAllowed, setAutopilotAllowed] = useState(false);
+  const [planDailyCap, setPlanDailyCap] = useState(15);
+  const [mailboxCount, setMailboxCount] = useState(0);
+  const [summary, setSummary] = useState<{
+    totalAvailable: number;
+    processedCount: number;
+    skippedTrademarkCount: number;
+    remainingCount: number;
+    nextDomain: { name: string; price: number | null; expiresAt: string | null } | null;
+  } | null>(null);
+
+  const [enabled, setEnabled] = useState(false);
+  const [sendGapSeconds, setSendGapSeconds] = useState(300);
+  const [dailySendCap, setDailySendCap] = useState(60);
+  const [minFitScore, setMinFitScore] = useState(70);
+  const [followUpEnabled, setFollowUpEnabled] = useState(true);
+  const [followUpDelayDays, setFollowUpDelayDays] = useState(4);
+  const [minDomainPrice, setMinDomainPrice] = useState(0);
+  const [skipTrademarks, setSkipTrademarks] = useState(true);
+  const [exclusionsText, setExclusionsText] = useState("");
+  const [scopes, setScopes] = useState<string[]>(ALL_SCOPES.map((s) => s.id));
+  const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch("/api/autopilot", { cache: "no-store" });
+      if (!res.ok) throw new Error("Failed to load autopilot");
+      const data = await res.json();
+      setAutopilotAllowed(Boolean(data.plan?.autopilotEnabled));
+      setPlanDailyCap(data.plan?.dailySendCap || 15);
+      setMailboxCount(data.mailboxCount || 0);
+      setSummary({
+        totalAvailable: data.totalAvailable,
+        processedCount: data.processedCount,
+        skippedTrademarkCount: data.skippedTrademarkCount,
+        remainingCount: data.remainingCount,
+        nextDomain: data.nextDomain,
+      });
+      const c = data.config;
+      if (c) {
+        setEnabled(Boolean(c.enabled));
+        setSendGapSeconds(c.sendGapSeconds ?? 300);
+        setDailySendCap(c.dailySendCap ?? data.plan?.dailySendCap ?? 60);
+        setMinFitScore(c.minFitScore ?? 70);
+        setFollowUpEnabled(c.followUpEnabled ?? true);
+        setFollowUpDelayDays(c.followUpDelayDays ?? 4);
+        setMinDomainPrice(c.minDomainPrice ?? 0);
+        setSkipTrademarks(c.skipTrademarks ?? true);
+        setExclusionsText((c.excludedPatterns || []).join("\n"));
+        setScopes(c.scopes?.length ? c.scopes : ALL_SCOPES.map((s) => s.id));
+      }
+    } catch (e: unknown) {
+      setNotice({ type: "err", text: e instanceof Error ? e.message : "Load failed" });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/autopilot", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          enabled,
+          sendGapSeconds: Number(sendGapSeconds),
+          dailySendCap: Number(dailySendCap),
+          minFitScore: Number(minFitScore),
+          followUpEnabled,
+          followUpDelayDays: Number(followUpDelayDays),
+          minDomainPrice: Number(minDomainPrice),
+          skipTrademarks,
+          excludedPatterns: exclusionsText
+            .split(/\r?\n|,/)
+            .map((s) => s.trim())
+            .filter(Boolean),
+          scopes,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setNotice({ type: "err", text: data?.error || "Failed to save" });
+      } else {
+        setNotice({ type: "ok", text: "Autopilot settings saved." });
+        await load();
+      }
+    } catch {
+      setNotice({ type: "err", text: "Network error while saving." });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function toggleScope(id: string) {
+    setScopes((prev) =>
+      prev.includes(id)
+        ? prev.length > 1
+          ? prev.filter((s) => s !== id)
+          : prev
+        : [...prev, id]
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-12">
+        <Loader2 className="h-6 w-6 animate-spin text-emerald-500" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">
+            24/7 Portfolio Autopilot
+          </h1>
+          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+            Automatically pitches your portfolio soonest-expiring first, pauses sold/delisted names, and enforces trademark safety.
+          </p>
+        </div>
+      </div>
+
+      {!autopilotAllowed && (
+        <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3">
+            <Lock className="mt-0.5 h-5 w-5 text-amber-400" />
+            <div>
+              <p className="text-sm font-medium text-amber-300">
+                Autopilot is available on Starter & Pro plans
+              </p>
+              <p className="text-xs text-amber-200/70">
+                You can configure your defaults now and upgrade when you're ready for hands-free 24/7 campaigns.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/dashboard/billing"
+            className="shrink-0 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400"
+          >
+            View Plans
+          </Link>
+        </div>
+      )}
+
+      {mailboxCount === 0 && (
+        <div className="rounded-xl border border-zinc-200 bg-white px-4 py-3 text-xs text-zinc-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300">
+          Autopilot requires at least 1 active sending mailbox.{" "}
+          <Link href="/dashboard/mailboxes" className="font-medium text-emerald-500 hover:underline">
+            Connect one here →
+          </Link>
+        </div>
+      )}
+
+      {notice && (
+        <div
+          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
+            notice.type === "ok"
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+              : "border-red-500/30 bg-red-500/10 text-red-400"
+          }`}
+        >
+          {notice.type === "ok" ? <CheckCircle2 className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
+          {notice.text}
+        </div>
+      )}
+
+      {/* Queue metrics */}
+      <div className="grid gap-4 sm:grid-cols-4">
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/10 dark:bg-white/[0.03]">
+          <p className="text-xs text-zinc-500">Eligible Active</p>
+          <p className="mt-1 text-2xl font-bold text-zinc-900 dark:text-white">
+            {summary?.totalAvailable ?? 0}
+          </p>
+        </div>
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/10 dark:bg-white/[0.03]">
+          <p className="text-xs text-zinc-500">Already Processed</p>
+          <p className="mt-1 text-2xl font-bold text-emerald-500">
+            {summary?.processedCount ?? 0}
+          </p>
+        </div>
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/10 dark:bg-white/[0.03]">
+          <p className="text-xs text-zinc-500">Guard Skipped</p>
+          <p className="mt-1 text-2xl font-bold text-amber-400">
+            {summary?.skippedTrademarkCount ?? 0}
+          </p>
+        </div>
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/10 dark:bg-white/[0.03]">
+          <p className="text-xs text-zinc-500">Remaining Queue</p>
+          <p className="mt-1 text-2xl font-bold text-sky-400">
+            {summary?.remainingCount ?? 0}
+          </p>
+        </div>
+      </div>
+
+      {summary?.nextDomain && (
+        <div className="flex items-center justify-between rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] px-5 py-3.5 text-sm">
+          <div className="flex items-center gap-2.5">
+            <Bot className="h-5 w-5 text-emerald-400" />
+            <span className="text-zinc-300">
+              Next up in queue:{" "}
+              <strong className="text-white">{summary.nextDomain.name}</strong>
+              {summary.nextDomain.price ? (
+                <span className="ml-2 text-emerald-400">
+                  {formatCurrency(summary.nextDomain.price)}
+                </span>
+              ) : null}
+            </span>
+          </div>
+          {summary.nextDomain.expiresAt && (
+            <span className="text-xs text-zinc-400">
+              exp {new Date(summary.nextDomain.expiresAt).toLocaleDateString()}
+            </span>
+          )}
+        </div>
+      )}
+
+      <form
+        onSubmit={handleSave}
+        className="space-y-6 rounded-2xl border border-zinc-200 bg-white p-6 dark:border-white/10 dark:bg-white/[0.03]"
+      >
+        <div className="flex items-center justify-between border-b border-zinc-200 pb-4 dark:border-white/10">
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">
+              Enable 24/7 Portfolio Autopilot
+            </h2>
+            <p className="text-xs text-zinc-500">
+              Continuously rotates through your remaining active domains one campaign at a time.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={!autopilotAllowed}
+            onClick={() => setEnabled((v) => !v)}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
+              enabled ? "bg-emerald-500" : "bg-zinc-300 dark:bg-white/15"
+            } disabled:opacity-50`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                enabled ? "translate-x-6" : "translate-x-1"
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-zinc-500">
+              Send Gap (seconds)
+            </label>
+            <input
+              type="number"
+              min={30}
+              max={3600}
+              value={sendGapSeconds}
+              onChange={(e) => setSendGapSeconds(Number(e.target.value))}
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-zinc-500">
+              Daily Send Cap (max {planDailyCap})
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={planDailyCap}
+              value={dailySendCap}
+              onChange={(e) => setDailySendCap(Number(e.target.value))}
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-zinc-500">
+              Minimum Fit Score (0–95)
+            </label>
+            <input
+              type="number"
+              min={0}
+              max={95}
+              value={minFitScore}
+              onChange={(e) => setMinFitScore(Number(e.target.value))}
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-zinc-500">
+              Minimum Asking Price ($)
+            </label>
+            <input
+              type="number"
+              min={0}
+              value={minDomainPrice}
+              onChange={(e) => setMinDomainPrice(Number(e.target.value))}
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-zinc-500">
+              Follow-Up Delay (days)
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={30}
+              value={followUpDelayDays}
+              onChange={(e) => setFollowUpDelayDays(Number(e.target.value))}
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+            />
+          </div>
+          <div className="flex flex-col justify-end gap-2 pb-1">
+            <label className="inline-flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300">
+              <input
+                type="checkbox"
+                checked={followUpEnabled}
+                onChange={(e) => setFollowUpEnabled(e.target.checked)}
+                className="accent-emerald-500"
+              />
+              Auto-send 1 follow-up if no reply
+            </label>
+            <label className="inline-flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300">
+              <input
+                type="checkbox"
+                checked={skipTrademarks}
+                onChange={(e) => setSkipTrademarks(e.target.checked)}
+                className="accent-emerald-500"
+              />
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+              Skip trademark/risky domains
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-2 block text-xs font-medium text-zinc-500">
+            Discovery Scopes
+          </label>
+          <div className="flex flex-wrap gap-2">
+            {ALL_SCOPES.map((s) => {
+              const on = scopes.includes(s.id);
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => toggleScope(s.id)}
+                  className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                    on
+                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-500 dark:text-emerald-300"
+                      : "border-zinc-200 text-zinc-500 dark:border-white/10"
+                  }`}
+                >
+                  {s.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-xs font-medium text-zinc-500">
+            Custom Excluded Patterns (one per line or comma-separated)
+          </label>
+          <textarea
+            rows={3}
+            value={exclusionsText}
+            onChange={(e) => setExclusionsText(e.target.value)}
+            placeholder="mybrand.com, test-keyword"
+            className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+          />
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-60"
+          >
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            Save Autopilot Settings
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

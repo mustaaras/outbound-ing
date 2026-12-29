@@ -1,0 +1,333 @@
+import nodemailer from "nodemailer";
+import { db } from "@/lib/db";
+import { safeDecrypt } from "@/lib/crypto";
+
+export type MailboxProvider = "gmail" | "outlook" | "zoho" | "fastmail" | "custom";
+
+export interface MailboxPreset {
+  id: MailboxProvider;
+  label: string;
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  imapHost: string;
+  imapPort: number;
+  tip: string;
+}
+
+export const MAILBOX_PRESETS: Record<MailboxProvider, MailboxPreset> = {
+  gmail: {
+    id: "gmail",
+    label: "Gmail / Google Workspace",
+    smtpHost: "smtp.gmail.com",
+    smtpPort: 587,
+    smtpSecure: false,
+    imapHost: "imap.gmail.com",
+    imapPort: 993,
+    tip: "Enable 2-Step Verification and generate a 16-character Google App Password.",
+  },
+  outlook: {
+    id: "outlook",
+    label: "Outlook / Microsoft 365",
+    smtpHost: "smtp.office365.com",
+    smtpPort: 587,
+    smtpSecure: false,
+    imapHost: "outlook.office365.com",
+    imapPort: 993,
+    tip: "Enable SMTP AUTH in Microsoft 365 and use an App Password if MFA is enabled.",
+  },
+  zoho: {
+    id: "zoho",
+    label: "Zoho Mail",
+    smtpHost: "smtp.zoho.com",
+    smtpPort: 465,
+    smtpSecure: true,
+    imapHost: "imap.zoho.com",
+    imapPort: 993,
+    tip: "Enable IMAP Access in Zoho Mail settings and use an App-Specific Password.",
+  },
+  fastmail: {
+    id: "fastmail",
+    label: "Fastmail",
+    smtpHost: "smtp.fastmail.com",
+    smtpPort: 465,
+    smtpSecure: true,
+    imapHost: "imap.fastmail.com",
+    imapPort: 993,
+    tip: "Create an App Password under Settings → Privacy & Security → Integrations.",
+  },
+  custom: {
+    id: "custom",
+    label: "Custom SMTP / IMAP",
+    smtpHost: "",
+    smtpPort: 587,
+    smtpSecure: false,
+    imapHost: "",
+    imapPort: 993,
+    tip: "Enter your mail provider's SMTP & IMAP host, port, and password.",
+  },
+};
+
+export interface DecryptedMailbox {
+  id: string;
+  userId: string;
+  label: string;
+  fromName: string;
+  fromAddress: string;
+  replyTo: string | null;
+  provider: string;
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  smtpUser: string;
+  smtpPass: string;
+  imapHost: string | null;
+  imapPort: number;
+  imapEnabled: boolean;
+  dailyCap: number;
+  isActive: boolean;
+}
+
+export interface PublicMailboxInfo {
+  id: string;
+  label: string;
+  fromName: string;
+  fromAddress: string;
+  replyTo: string | null;
+  provider: string;
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  smtpUser: string;
+  imapHost: string | null;
+  imapPort: number;
+  imapEnabled: boolean;
+  dailyCap: number;
+  isActive: boolean;
+  lastVerifiedAt: Date | null;
+  lastError: string | null;
+  createdAt: Date;
+}
+
+export interface SendMailParams {
+  to: string;
+  subject: string;
+  body: string;
+  replyTo?: string;
+  inReplyTo?: string;
+  references?: string;
+}
+
+export interface SendMailResult {
+  messageId: string | null;
+  senderMailbox: string;
+  senderMailboxId: string;
+}
+
+const NATURAL_OPTOUT_LINE =
+  "If this isn't relevant, just reply and let me know — I won't reach out again.";
+
+const transporterPool = new Map<string, nodemailer.Transporter>();
+
+export function invalidateMailboxTransporter(mailboxId: string): void {
+  const existing = transporterPool.get(mailboxId);
+  if (existing) {
+    try {
+      existing.close();
+    } catch {
+      // ignore close errors
+    }
+    transporterPool.delete(mailboxId);
+  }
+}
+
+export async function getUserMailboxes(userId: string): Promise<PublicMailboxInfo[]> {
+  return db.outboundMailbox.findMany({
+    where: { userId },
+    orderBy: [{ isActive: "desc" }, { createdAt: "asc" }],
+    select: {
+      id: true,
+      label: true,
+      fromName: true,
+      fromAddress: true,
+      replyTo: true,
+      provider: true,
+      smtpHost: true,
+      smtpPort: true,
+      smtpSecure: true,
+      smtpUser: true,
+      imapHost: true,
+      imapPort: true,
+      imapEnabled: true,
+      dailyCap: true,
+      isActive: true,
+      lastVerifiedAt: true,
+      lastError: true,
+      createdAt: true,
+    },
+  });
+}
+
+export async function getDecryptedUserMailboxes(
+  userId: string,
+  options?: { onlyActive?: boolean; onlyImap?: boolean }
+): Promise<DecryptedMailbox[]> {
+  const rows = await db.outboundMailbox.findMany({
+    where: {
+      userId,
+      ...(options?.onlyActive !== false ? { isActive: true } : {}),
+      ...(options?.onlyImap ? { imapEnabled: true, imapHost: { not: null } } : {}),
+    },
+    orderBy: { createdAt: "asc" },
+  });
+
+  const out: DecryptedMailbox[] = [];
+  for (const r of rows) {
+    const pass = safeDecrypt(r.smtpPass);
+    if (!pass) continue;
+    out.push({
+      id: r.id,
+      userId: r.userId,
+      label: r.label,
+      fromName: r.fromName,
+      fromAddress: r.fromAddress,
+      replyTo: r.replyTo,
+      provider: r.provider,
+      smtpHost: r.smtpHost,
+      smtpPort: r.smtpPort,
+      smtpSecure: r.smtpSecure,
+      smtpUser: r.smtpUser,
+      smtpPass: pass,
+      imapHost: r.imapHost,
+      imapPort: r.imapPort,
+      imapEnabled: r.imapEnabled,
+      dailyCap: r.dailyCap,
+      isActive: r.isActive,
+    });
+  }
+  return out;
+}
+
+function createTransportConfig(cfg: {
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  smtpUser: string;
+  smtpPass: string;
+}, pooled: boolean) {
+  const secure = cfg.smtpSecure ?? cfg.smtpPort === 465;
+  return {
+    pool: pooled,
+    ...(pooled ? { maxConnections: 2, maxMessages: 50 } : {}),
+    host: cfg.smtpHost,
+    port: cfg.smtpPort,
+    secure,
+    requireTLS: !secure && cfg.smtpPort === 587,
+    family: 4,
+    auth: { user: cfg.smtpUser, pass: cfg.smtpPass },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
+  };
+}
+
+function getOrCreateTransporter(cfg: DecryptedMailbox): nodemailer.Transporter {
+  const existing = transporterPool.get(cfg.id);
+  if (existing) return existing;
+  const transporter = nodemailer.createTransport(createTransportConfig(cfg, true));
+  transporterPool.set(cfg.id, transporter);
+  return transporter;
+}
+
+export async function testSmtpConnection(cfg: {
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  smtpUser: string;
+  smtpPass: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const transporter = nodemailer.createTransport(createTransportConfig(cfg, false));
+  try {
+    await transporter.verify();
+    return { ok: true };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: msg.slice(0, 220) };
+  } finally {
+    try {
+      transporter.close();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function bodyToHtml(body: string, senderName: string): string {
+  const paragraphs = body
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => `<div style="margin:0 0 12px;">${p.replace(/\n/g, "<br>")}</div>`)
+    .join("");
+
+  const optOutBlock = `<div style="margin:0;">${NATURAL_OPTOUT_LINE}</div>`;
+  const includeAddress =
+    process.env.OUTBOUND_INCLUDE_ADDRESS === "true" &&
+    Boolean(process.env.OUTBOUND_SENDER_ADDRESS);
+  const addressBlock = includeAddress
+    ? `<div style="margin:8px 0 0;">${senderName} &mdash; ${process.env.OUTBOUND_SENDER_ADDRESS}</div>`
+    : "";
+
+  return `<div dir="ltr">${paragraphs}${optOutBlock}${addressBlock}</div>`;
+}
+
+function bodyToPlainText(body: string, senderName: string): string {
+  const includeAddress =
+    process.env.OUTBOUND_INCLUDE_ADDRESS === "true" &&
+    Boolean(process.env.OUTBOUND_SENDER_ADDRESS);
+  const addressLine = includeAddress
+    ? `\n${senderName} — ${process.env.OUTBOUND_SENDER_ADDRESS}`
+    : "";
+  return `${body.replace(/&#46;/g, " .")}\n\n${NATURAL_OPTOUT_LINE}${addressLine}`;
+}
+
+export async function sendOutboundEmail(
+  params: SendMailParams,
+  cfg: DecryptedMailbox
+): Promise<SendMailResult> {
+  let transporter = getOrCreateTransporter(cfg);
+
+  const MAX_ATTEMPTS = 2;
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      const info = await transporter.sendMail({
+        from: `"${cfg.fromName.replace(/"/g, "")}" <${cfg.fromAddress}>`,
+        to: params.to,
+        replyTo: params.replyTo || cfg.replyTo || undefined,
+        subject: params.subject,
+        inReplyTo: params.inReplyTo || undefined,
+        references: params.references || params.inReplyTo || undefined,
+        text: bodyToPlainText(params.body, cfg.fromName),
+        html: bodyToHtml(params.body, cfg.fromName),
+      });
+      return {
+        messageId: info?.messageId || null,
+        senderMailbox: cfg.fromAddress,
+        senderMailboxId: cfg.id,
+      };
+    } catch (err: unknown) {
+      lastError = err;
+      invalidateMailboxTransporter(cfg.id);
+      if (attempt < MAX_ATTEMPTS) {
+        await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+        transporter = getOrCreateTransporter(cfg);
+      }
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("SMTP sending failed after retries.");
+}

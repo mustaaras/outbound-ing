@@ -1,0 +1,1661 @@
+import type { Prisma } from "@prisma/client";
+import { db } from "@/lib/db";
+import { getEffectivePlan } from "@/lib/plans";
+import { analyzeDomain } from "@/lib/outbound/analyzer";
+import { ALL_CAMPAIGN_SCOPES, runDiscoveryScouts } from "@/lib/outbound/scouts";
+import { checkDomainOutboundSafety } from "@/lib/outbound/trademark";
+import {
+  enrichProspectDomain,
+  calculateFitScore,
+  hasMxRecord,
+} from "@/lib/outbound/scraper";
+import { generatePersonalizedPitch } from "@/lib/outbound/ai";
+import {
+  getDecryptedUserMailboxes,
+  sendOutboundEmail,
+  type DecryptedMailbox,
+} from "@/lib/outbound/mailer";
+import {
+  verifyEmailAddress,
+  verifyCandidateList,
+  getVerifierInfo,
+} from "@/lib/outbound/verifier";
+import { syncAllActiveUsersImap } from "@/lib/outbound/imap-sync";
+
+export const MIN_SEND_GAP_SECONDS =
+  Number(process.env.OUTBOUND_SEND_GAP_SECONDS) || 15;
+export const DEFAULT_AUTOPILOT_SCOPES = [...ALL_CAMPAIGN_SCOPES];
+export const DAILY_SEND_CAP = Math.max(
+  1,
+  Number(process.env.OUTBOUND_DAILY_CAP) || 150
+);
+export const COOLDOWN_DAYS = Math.max(
+  1,
+  Number(process.env.OUTBOUND_COOLDOWN_DAYS) || 30
+);
+export const MAX_SEND_RETRIES = 5;
+export const RETRY_BACKOFF_MS = 5 * 60 * 1000;
+export const TICK_BUDGET_MS = Math.max(
+  15000,
+  Number(process.env.OUTBOUND_TICK_BUDGET_MS) || 80000
+);
+export const GENERATE_RESERVE_MS = 20000;
+export const STUCK_MS = 3 * 60 * 1000;
+export const STUCK_DISCOVERY_MS = 15 * 60 * 1000;
+export const ENRICH_BATCH_SIZE = Math.max(
+  1,
+  Number(process.env.OUTBOUND_ENRICH_BATCH_SIZE) || 12
+);
+export const PHASE2_CONCURRENCY = Math.max(
+  1,
+  Number(process.env.OUTBOUND_PHASE2_CONCURRENCY) || 12
+);
+
+const IN_FLIGHT_STATUSES = [
+  "pending",
+  "enriching",
+  "queued",
+  "sending",
+  "draft_ready",
+];
+
+const globalForProcessor = globalThis as unknown as {
+  __outboundingTickActive?: boolean;
+};
+
+const lastSentByUser = new Map<string, Date>();
+const nextSendAllowedByUser = new Map<string, Date>();
+const mailboxRotateByUser = new Map<string, number>();
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  fn: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let index = 0;
+
+  async function next() {
+    const i = index++;
+    if (i >= items.length) return;
+    results[i] = await fn(items[i]);
+    await next();
+  }
+
+  const workers = Array.from(
+    { length: Math.min(concurrency, items.length) },
+    next
+  );
+  await Promise.all(workers);
+  return results;
+}
+
+export interface OutboundAction {
+  action: string;
+  userId?: string;
+  campaignId?: string;
+  domain?: string;
+  targetEmail?: string;
+  reason?: string;
+  error?: string;
+  attempt?: number;
+  campaignName?: string;
+  fitScore?: number;
+  isFollowUp?: boolean;
+  prospectsCount?: number;
+}
+
+export async function logOutboundEvent(
+  campaignId: string,
+  level: "info" | "success" | "warning" | "error",
+  scope: string | null,
+  message: string
+): Promise<void> {
+  try {
+    await db.outboundEvent.create({
+      data: {
+        campaignId,
+        level,
+        scope: scope || undefined,
+        message: message.slice(0, 600),
+      },
+    });
+  } catch (err) {
+    console.error("[Outbound Event] Failed to persist log event:", err);
+  }
+}
+
+async function batchCheckOptOut(emails: string[]): Promise<Set<string>> {
+  if (emails.length === 0) return new Set();
+  const rows = await db.optOut.findMany({
+    where: { email: { in: emails.map((e) => e.toLowerCase()) } },
+    select: { email: true },
+  });
+  return new Set(rows.map((r) => r.email.toLowerCase()));
+}
+
+export async function dailySentCountForUser(
+  userId: string,
+  now = new Date()
+): Promise<number> {
+  const startOfDay = new Date(now);
+  startOfDay.setHours(0, 0, 0, 0);
+  return db.outboundJob.count({
+    where: {
+      sentAt: { gte: startOfDay },
+      campaign: { userId },
+    },
+  });
+}
+
+async function getLastSentAtForUser(userId: string): Promise<Date | null> {
+  const last = await db.outboundJob.findFirst({
+    where: {
+      status: { in: ["sent", "followed_up", "replied"] },
+      sentAt: { not: null },
+      campaign: { userId },
+    },
+    orderBy: { sentAt: "desc" },
+    select: { sentAt: true },
+  });
+  const dbLast = last?.sentAt ?? null;
+  const cached = lastSentByUser.get(userId) ?? null;
+  if (dbLast && (!cached || dbLast > cached)) {
+    lastSentByUser.set(userId, dbLast);
+    return dbLast;
+  }
+  return cached ?? dbLast;
+}
+
+async function getSendGapStatusForUser(
+  userId: string,
+  now: Date,
+  sendGapSeconds: number
+): Promise<{ blocked: boolean; reason: string | null; retryAfterMs?: number }> {
+  const memNext = nextSendAllowedByUser.get(userId);
+  if (memNext && now < memNext) {
+    const retryAfterMs = Math.max(
+      2000,
+      Math.min(30000, memNext.getTime() - now.getTime())
+    );
+    return {
+      blocked: true,
+      reason: `Next send allowed after ${memNext.toISOString()}.`,
+      retryAfterMs,
+    };
+  }
+  const lastSent = await getLastSentAtForUser(userId);
+  if (lastSent) {
+    const nextAllowed = new Date(lastSent.getTime() + sendGapSeconds * 1000);
+    if (now < nextAllowed) {
+      const retryAfterMs = Math.max(
+        2000,
+        Math.min(30000, nextAllowed.getTime() - now.getTime())
+      );
+      return {
+        blocked: true,
+        reason: `Next send allowed after ${nextAllowed.toISOString()}.`,
+        retryAfterMs,
+      };
+    }
+  }
+  return { blocked: false, reason: null };
+}
+
+export function getEffectiveSendGapSeconds(
+  autopilot?: { enabled?: boolean; sendGapSeconds?: number } | null
+): number {
+  if (autopilot?.enabled && autopilot.sendGapSeconds && autopilot.sendGapSeconds >= 10) {
+    return autopilot.sendGapSeconds;
+  }
+  return MIN_SEND_GAP_SECONDS;
+}
+
+export function getEffectiveDailyCapForUser(
+  planDailyCap: number,
+  autopilotDailyCap?: number | null
+): number {
+  if (
+    autopilotDailyCap &&
+    Number.isFinite(autopilotDailyCap) &&
+    autopilotDailyCap > 0
+  ) {
+    return Math.max(1, Math.min(planDailyCap, Math.round(autopilotDailyCap)));
+  }
+  return planDailyCap;
+}
+
+async function pickAvailableMailboxForUser(
+  userId: string,
+  now: Date,
+  userDailyCap: number
+): Promise<DecryptedMailbox | null> {
+  const sentToday = await dailySentCountForUser(userId, now);
+  if (sentToday >= userDailyCap) return null;
+
+  const mailboxes = await getDecryptedUserMailboxes(userId, {
+    onlyActive: true,
+  });
+  if (mailboxes.length === 0) return null;
+
+  const startOfDay = new Date(now);
+  startOfDay.setHours(0, 0, 0, 0);
+
+  const counts = await db.outboundJob.groupBy({
+    by: ["senderMailboxId"],
+    where: {
+      sentAt: { gte: startOfDay },
+      campaign: { userId },
+      senderMailboxId: { not: null },
+    },
+    _count: { id: true },
+  });
+
+  const sentById = new Map<string, number>();
+  for (const row of counts) {
+    if (row.senderMailboxId) {
+      sentById.set(row.senderMailboxId, row._count.id);
+    }
+  }
+
+  const startIdx = mailboxRotateByUser.get(userId) || 0;
+  for (let i = 0; i < mailboxes.length; i++) {
+    const idx = (startIdx + i) % mailboxes.length;
+    const mb = mailboxes[idx];
+    const used = sentById.get(mb.id) || 0;
+    if (used < mb.dailyCap) {
+      mailboxRotateByUser.set(userId, (idx + 1) % mailboxes.length);
+      return mb;
+    }
+  }
+  return null;
+}
+
+export interface AutopilotConfigData {
+  enabled: boolean;
+  sendGapSeconds: number;
+  dailySendCap: number;
+  minFitScore: number;
+  followUpEnabled: boolean;
+  followUpDelayDays: number;
+  minDomainPrice: number;
+  skipTrademarks: boolean;
+  excludedPatterns: string[];
+  scopes: string[];
+}
+
+export interface PortfolioAutopilotSummary {
+  config: AutopilotConfigData;
+  totalAvailable: number;
+  processedCount: number;
+  skippedTrademarkCount: number;
+  remainingCount: number;
+  nextDomain: { name: string; price: number | null; expiresAt: string | null } | null;
+}
+
+export function getDefaultAutopilotConfig(): AutopilotConfigData {
+  return {
+    enabled: false,
+    sendGapSeconds: 300,
+    dailySendCap: 120,
+    minFitScore: 70,
+    followUpEnabled: true,
+    followUpDelayDays: 4,
+    minDomainPrice: 0,
+    skipTrademarks: true,
+    excludedPatterns: [],
+    scopes: [...DEFAULT_AUTOPILOT_SCOPES],
+  };
+}
+
+export async function getPortfolioAutopilotSummaryForUser(
+  userId: string
+): Promise<PortfolioAutopilotSummary> {
+  const row = await db.autopilotConfig.findUnique({ where: { userId } });
+  const config: AutopilotConfigData = row
+    ? {
+        enabled: row.enabled,
+        sendGapSeconds: row.sendGapSeconds,
+        dailySendCap: row.dailySendCap,
+        minFitScore: row.minFitScore,
+        followUpEnabled: row.followUpEnabled,
+        followUpDelayDays: row.followUpDelayDays,
+        minDomainPrice: row.minDomainPrice,
+        skipTrademarks: row.skipTrademarks,
+        excludedPatterns: row.excludedPatterns,
+        scopes: row.scopes,
+      }
+    : getDefaultAutopilotConfig();
+
+  const now = new Date();
+  const minPrice = Math.max(0, config.minDomainPrice || 0);
+
+  const [activeDomains, existingCampaigns] = await Promise.all([
+    db.portfolioDomain.findMany({
+      where: {
+        userId,
+        status: "active",
+        AND: [
+          { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+          ...(minPrice > 0 ? [{ askingPrice: { gte: minPrice } }] : []),
+        ],
+      },
+      select: { name: true, askingPrice: true, expiresAt: true },
+      orderBy: [
+        { expiresAt: { sort: "asc", nulls: "last" } },
+        { askingPrice: { sort: "desc", nulls: "last" } },
+        { createdAt: "asc" },
+      ],
+    }),
+    db.outboundCampaign.findMany({
+      where: { userId, sellDomain: { not: null } },
+      select: { sellDomain: true },
+    }),
+  ]);
+
+  const processedSet = new Set(
+    existingCampaigns
+      .map((c) => (c.sellDomain || "").trim().toLowerCase())
+      .filter(Boolean)
+  );
+
+  let processedCount = 0;
+  let skippedTrademarkCount = 0;
+  let nextDomain: { name: string; price: number | null; expiresAt: string | null } | null = null;
+
+  for (const d of activeDomains) {
+    const lower = d.name.trim().toLowerCase();
+    if (processedSet.has(lower)) {
+      processedCount++;
+      continue;
+    }
+    const safety = checkDomainOutboundSafety(lower, {
+      skipTrademarks: config.skipTrademarks,
+      excludedPatterns: config.excludedPatterns,
+    });
+    if (safety.blocked) {
+      skippedTrademarkCount++;
+      continue;
+    }
+    if (!nextDomain) {
+      nextDomain = {
+        name: d.name,
+        price: d.askingPrice ?? null,
+        expiresAt: d.expiresAt ? d.expiresAt.toISOString() : null,
+      };
+    }
+  }
+
+  return {
+    config,
+    totalAvailable: activeDomains.length,
+    processedCount,
+    skippedTrademarkCount,
+    remainingCount: Math.max(
+      0,
+      activeDomains.length - processedCount - skippedTrademarkCount
+    ),
+    nextDomain,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Stage 0: Recover stuck jobs & discovery phases
+// ---------------------------------------------------------------------------
+async function recoverStuckJobs(now: Date): Promise<void> {
+  const jobCutoff = new Date(now.getTime() - STUCK_MS);
+  const discoveryCutoff = new Date(now.getTime() - STUCK_DISCOVERY_MS);
+
+  await db.outboundJob.updateMany({
+    where: { status: "sending", updatedAt: { lt: jobCutoff } },
+    data: { status: "queued" },
+  });
+  await db.outboundJob.updateMany({
+    where: { status: "enriching", updatedAt: { lt: jobCutoff } },
+    data: { status: "pending" },
+  });
+  await db.outboundCampaign.updateMany({
+    where: {
+      status: "running",
+      phase: "discovering",
+      updatedAt: { lt: discoveryCutoff },
+    },
+    data: { phase: "analyzing" },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Stage 0.5: Multi-tenant 24/7 Portfolio Autopilot
+// ---------------------------------------------------------------------------
+async function executePortfolioAutopilot(): Promise<OutboundAction[]> {
+  const actions: OutboundAction[] = [];
+  const enabledConfigs = await db.autopilotConfig.findMany({
+    where: { enabled: true },
+    include: {
+      user: {
+        select: { id: true, email: true, planTier: true, subscriptionStatus: true },
+      },
+    },
+  });
+
+  const now = new Date();
+
+  for (const cfg of enabledConfigs) {
+    const plan = getEffectivePlan(cfg.user);
+    if (!plan.autopilotEnabled) continue;
+
+    const userId = cfg.userId;
+
+    // Auto-pause running campaigns if domain is sold/delisted/paused or blocked by trademark guard
+    const runningCampaigns = await db.outboundCampaign.findMany({
+      where: { userId, status: "running", sellDomain: { not: null } },
+      select: { id: true, sellDomain: true, askingPrice: true },
+    });
+
+    if (runningCampaigns.length > 0) {
+      const sellNames = Array.from(
+        new Set(
+          runningCampaigns
+            .map((c) => (c.sellDomain || "").trim().toLowerCase())
+            .filter(Boolean)
+        )
+      );
+      const portfolioRows = await db.portfolioDomain.findMany({
+        where: { userId, name: { in: sellNames } },
+        select: { name: true, status: true, askingPrice: true },
+      });
+      const domainMap = new Map(
+        portfolioRows.map((d) => [d.name.trim().toLowerCase(), d])
+      );
+
+      for (const camp of runningCampaigns) {
+        const key = (camp.sellDomain || "").trim().toLowerCase();
+        const safety = checkDomainOutboundSafety(key, {
+          skipTrademarks: cfg.skipTrademarks,
+          excludedPatterns: cfg.excludedPatterns,
+        });
+        if (safety.blocked) {
+          await db.outboundCampaign.update({
+            where: { id: camp.id },
+            data: { status: "paused" },
+          });
+          await logOutboundEvent(
+            camp.id,
+            "warning",
+            "autopilot",
+            `Auto-paused "${camp.sellDomain}" — blocked by trademark/exclusion guard (${safety.matchedTerm}).`
+          );
+          continue;
+        }
+        const row = domainMap.get(key);
+        if (row && row.status !== "active") {
+          await db.outboundCampaign.update({
+            where: { id: camp.id },
+            data: { status: "paused" },
+          });
+          await logOutboundEvent(
+            camp.id,
+            "warning",
+            "autopilot",
+            `Auto-paused "${camp.sellDomain}" because portfolio status changed to "${row.status}".`
+          );
+          continue;
+        }
+        if (
+          row &&
+          row.askingPrice &&
+          row.askingPrice > 0 &&
+          camp.askingPrice !== row.askingPrice
+        ) {
+          await db.outboundCampaign.update({
+            where: { id: camp.id },
+            data: { askingPrice: row.askingPrice },
+          });
+        }
+      }
+    }
+
+    // Wait while any running campaign for THIS user is discovering or has in-flight jobs
+    const [discoveringCount, inFlightCount] = await Promise.all([
+      db.outboundCampaign.count({
+        where: {
+          userId,
+          status: "running",
+          phase: { in: ["analyzing", "discovering"] },
+        },
+      }),
+      db.outboundJob.count({
+        where: {
+          status: { in: IN_FLIGHT_STATUSES },
+          campaign: { userId, status: "running" },
+        },
+      }),
+    ]);
+    if (discoveringCount > 0 || inFlightCount > 0) continue;
+
+    // Only launch if user has at least 1 active mailbox
+    const mailboxCount = await db.outboundMailbox.count({
+      where: { userId, isActive: true },
+    });
+    if (mailboxCount === 0) continue;
+
+    const minPrice = Math.max(0, cfg.minDomainPrice || 0);
+    const [activeDomains, existingCampaigns] = await Promise.all([
+      db.portfolioDomain.findMany({
+        where: {
+          userId,
+          status: "active",
+          AND: [
+            { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+            ...(minPrice > 0 ? [{ askingPrice: { gte: minPrice } }] : []),
+          ],
+        },
+        select: { name: true, askingPrice: true, expiresAt: true },
+        orderBy: [
+          { expiresAt: { sort: "asc", nulls: "last" } },
+          { askingPrice: { sort: "desc", nulls: "last" } },
+          { createdAt: "asc" },
+        ],
+      }),
+      db.outboundCampaign.findMany({
+        where: { userId, sellDomain: { not: null } },
+        select: { sellDomain: true },
+      }),
+    ]);
+
+    const processedSet = new Set(
+      existingCampaigns
+        .map((c) => (c.sellDomain || "").trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const next = activeDomains.find((d) => {
+      const lower = d.name.trim().toLowerCase();
+      if (processedSet.has(lower)) return false;
+      const safety = checkDomainOutboundSafety(lower, {
+        skipTrademarks: cfg.skipTrademarks,
+        excludedPatterns: cfg.excludedPatterns,
+      });
+      return !safety.blocked;
+    });
+    if (!next) continue;
+
+    const domainLower = next.name.trim().toLowerCase();
+    const filteredScopes = Array.isArray(cfg.scopes)
+      ? cfg.scopes.filter((s) =>
+          (ALL_CAMPAIGN_SCOPES as readonly string[]).includes(s)
+        )
+      : [];
+    const finalScopes =
+      filteredScopes.length > 0
+        ? filteredScopes
+        : [...DEFAULT_AUTOPILOT_SCOPES];
+    const minFitScore = Math.max(0, Math.min(95, cfg.minFitScore ?? 70));
+    const followUpDelayDays = Math.max(
+      1,
+      Math.min(30, cfg.followUpDelayDays || 4)
+    );
+
+    const campaign = await db.outboundCampaign.create({
+      data: {
+        userId,
+        name: `Outbound - ${domainLower}`,
+        sellDomain: domainLower,
+        askingPrice: next.askingPrice ?? null,
+        mode: "autopilot",
+        scopes: finalScopes,
+        phase: "analyzing",
+        followUpEnabled: cfg.followUpEnabled,
+        followUpDelayDays,
+        minFitScore,
+        status: "running",
+      },
+    });
+
+    await logOutboundEvent(
+      campaign.id,
+      "info",
+      "autopilot",
+      `Autopilot launched "${domainLower}"${next.askingPrice ? ` ($${next.askingPrice.toLocaleString("en-US")})` : ""} (${Math.round(cfg.sendGapSeconds / 60)}m pacing, min fit ${minFitScore}).`
+    );
+
+    actions.push({
+      action: "autopilot_launched",
+      userId,
+      campaignId: campaign.id,
+      campaignName: campaign.name,
+      domain: domainLower,
+    });
+  }
+
+  return actions;
+}
+
+// ---------------------------------------------------------------------------
+// Stage 1: Analyze domain & run 8-scope buyer discovery
+// ---------------------------------------------------------------------------
+async function executeDiscoveryPhase(now: Date): Promise<OutboundAction[]> {
+  const actions: OutboundAction[] = [];
+
+  const candidate = await db.outboundCampaign.findFirst({
+    where: { status: "running", phase: "analyzing" },
+    orderBy: { createdAt: "asc" },
+  });
+  if (!candidate) return actions;
+
+  const claimed = await db.outboundCampaign.updateMany({
+    where: { id: candidate.id, status: "running", phase: "analyzing" },
+    data: { phase: "discovering", updatedAt: now },
+  });
+  if (claimed.count === 0) return actions;
+
+  const sellDomain = (
+    candidate.sellDomain || candidate.name.replace(/^Outbound\s*-\s*/i, "")
+  )
+    .trim()
+    .toLowerCase();
+
+  try {
+    await logOutboundEvent(
+      candidate.id,
+      "info",
+      "analyzer",
+      `Analyzing "${sellDomain}" (word segmentation, TLD keywords, Datamuse synonyms & LLM personas)...`
+    );
+
+    const analysis = await analyzeDomain(sellDomain);
+
+    await logOutboundEvent(
+      candidate.id,
+      "success",
+      "analyzer",
+      `Tokens: [${analysis.tokens.join(", ")}] · Industry: ${analysis.industry}${analysis.synonyms.length ? ` · Related: ${analysis.synonyms.slice(0, 5).join(", ")}` : ""}${analysis.llmUsed ? ` · AI: ${analysis.llmUsed}` : " · Deterministic mode"}`
+    );
+
+    const prospects = await runDiscoveryScouts(
+      analysis,
+      candidate.scopes,
+      (level, scope, message) =>
+        logOutboundEvent(candidate.id, level, scope, message)
+    );
+
+    if (prospects.length > 0) {
+      await db.outboundJob.createMany({
+        data: prospects.map((p) => ({
+          campaignId: candidate.id,
+          domainName: p.domainName,
+          sellDomain,
+          targetEmail: "",
+          subject: "",
+          body: "",
+          status: "pending",
+          scheduledFor: new Date(),
+          source: p.source,
+          sourceUrl: p.sourceUrl || null,
+          sourceNote: p.sourceNote || null,
+          companyName: p.companyName || null,
+          companySummary: p.companySummary || null,
+          fitScore: p.baseScore,
+          angle: p.angle,
+          allEmails: p.discoveredEmails || [],
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    const nextPhase = prospects.length > 0 ? "processing" : "completed";
+    const nextStatus = prospects.length > 0 ? "running" : "completed";
+
+    await db.outboundCampaign.update({
+      where: { id: candidate.id },
+      data: {
+        sellDomain,
+        analysis: analysis as unknown as Prisma.InputJsonValue,
+        phase: nextPhase,
+        status: nextStatus,
+      },
+    });
+
+    await logOutboundEvent(
+      candidate.id,
+      prospects.length > 0 ? "success" : "warning",
+      "discovery",
+      prospects.length > 0
+        ? `Queued ${prospects.length} unique prospect domains. Starting enrichment & email verification...`
+        : "No buyer domains discovered across enabled scopes. Campaign marked completed."
+    );
+
+    actions.push({
+      action: prospects.length > 0 ? "discovered" : "campaign_completed",
+      userId: candidate.userId,
+      campaignId: candidate.id,
+      campaignName: candidate.name,
+      domain: sellDomain,
+      prospectsCount: prospects.length,
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    await logOutboundEvent(
+      candidate.id,
+      "error",
+      "discovery",
+      `Discovery error: ${msg}. Will retry shortly.`
+    );
+    await db.outboundCampaign.update({
+      where: { id: candidate.id },
+      data: { phase: "analyzing" },
+    });
+  }
+
+  return actions;
+}
+
+// ---------------------------------------------------------------------------
+// Stage 2: Per-user send queued pitches & due follow-ups
+// ---------------------------------------------------------------------------
+async function executeSendPhase(batchSize: number): Promise<OutboundAction[]> {
+  const actions: OutboundAction[] = [];
+  const nowInit = new Date();
+
+  const usersWithReadyJobs = await db.outboundCampaign.findMany({
+    where: {
+      status: "running",
+      OR: [
+        {
+          jobs: {
+            some: {
+              status: "queued",
+              targetEmail: { not: "" },
+              scheduledFor: { lte: nowInit },
+            },
+          },
+        },
+        {
+          followUpEnabled: true,
+          jobs: {
+            some: {
+              status: "sent",
+              followUpCount: 0,
+              followUpAt: { lte: nowInit },
+              repliedAt: null,
+              targetEmail: { not: "" },
+            },
+          },
+        },
+      ],
+    },
+    select: {
+      userId: true,
+      user: {
+        select: {
+          email: true,
+          name: true,
+          senderName: true,
+          planTier: true,
+          subscriptionStatus: true,
+          autopilot: {
+            select: { enabled: true, sendGapSeconds: true, dailySendCap: true },
+          },
+        },
+      },
+    },
+    distinct: ["userId"],
+  });
+
+  if (usersWithReadyJobs.length === 0) return actions;
+
+  const cooldownCutoff = new Date(
+    nowInit.getTime() - COOLDOWN_DAYS * 24 * 60 * 60 * 1000
+  );
+
+  for (const row of usersWithReadyJobs) {
+    if (actions.filter((a) => a.action === "sent" || a.action === "followed_up").length >= batchSize) {
+      break;
+    }
+
+    const userId = row.userId;
+    const plan = getEffectivePlan(row.user);
+    const sendGapSeconds = getEffectiveSendGapSeconds(row.user.autopilot);
+    const effectiveDailyCap = getEffectiveDailyCapForUser(
+      plan.dailySendCap,
+      row.user.autopilot?.dailySendCap
+    );
+
+    const now = new Date();
+    const gap = await getSendGapStatusForUser(userId, now, sendGapSeconds);
+    if (gap.blocked) {
+      actions.push({
+        action: "rate_limited",
+        userId,
+        reason: gap.reason || undefined,
+      });
+      continue;
+    }
+
+    const mailbox = await pickAvailableMailboxForUser(
+      userId,
+      now,
+      effectiveDailyCap
+    );
+    if (!mailbox) continue;
+
+    // Pick 1 ready job for this user per tick (initial first, then follow-up)
+    const initialJob = await db.outboundJob.findFirst({
+      where: {
+        status: "queued",
+        targetEmail: { not: "" },
+        scheduledFor: { lte: now },
+        campaign: { userId, status: "running" },
+      },
+      include: {
+        campaign: {
+          select: {
+            id: true,
+            name: true,
+            sellDomain: true,
+            askingPrice: true,
+            followUpEnabled: true,
+            followUpDelayDays: true,
+          },
+        },
+      },
+      orderBy: [{ fitScore: "desc" }, { scheduledFor: "asc" }],
+    });
+
+    const isFollowUp = !initialJob;
+    const job =
+      initialJob ??
+      (await db.outboundJob.findFirst({
+        where: {
+          status: "sent",
+          followUpCount: 0,
+          followUpAt: { lte: now },
+          repliedAt: null,
+          targetEmail: { not: "" },
+          campaign: { userId, status: "running", followUpEnabled: true },
+        },
+        include: {
+          campaign: {
+            select: {
+              id: true,
+              name: true,
+              sellDomain: true,
+              askingPrice: true,
+              followUpEnabled: true,
+              followUpDelayDays: true,
+            },
+          },
+        },
+        orderBy: { followUpAt: "asc" },
+      }));
+
+    if (!job) continue;
+
+    const targetEmail = job.targetEmail.trim().toLowerCase();
+    const optOutSet = await batchCheckOptOut([targetEmail]);
+    if (optOutSet.has(targetEmail)) {
+      await db.outboundJob.update({
+        where: { id: job.id },
+        data: {
+          status: "skipped",
+          followUpAt: null,
+          error: "Recipient opted out (suppression list).",
+        },
+      });
+      await logOutboundEvent(
+        job.campaignId,
+        "warning",
+        "mailer",
+        `Skipped ${targetEmail} — opted out.`
+      );
+      actions.push({
+        action: "skipped",
+        userId,
+        domain: job.domainName,
+        reason: "Opted out",
+      });
+      continue;
+    }
+
+    const sellDomain = (
+      job.sellDomain ||
+      job.campaign.sellDomain ||
+      job.domainName
+    ).toLowerCase();
+
+    if (!isFollowUp) {
+      const duplicateSameSell = await db.outboundJob.findFirst({
+        where: {
+          id: { not: job.id },
+          targetEmail: { equals: targetEmail, mode: "insensitive" },
+          sellDomain: { equals: sellDomain, mode: "insensitive" },
+          sentAt: { not: null },
+          campaign: { userId },
+        },
+        select: { id: true },
+      });
+      if (duplicateSameSell) {
+        await db.outboundJob.update({
+          where: { id: job.id },
+          data: {
+            status: "skipped",
+            error: `Already contacted about ${sellDomain}.`,
+          },
+        });
+        continue;
+      }
+
+      const recentContact = await db.outboundJob.findFirst({
+        where: {
+          id: { not: job.id },
+          targetEmail: { equals: targetEmail, mode: "insensitive" },
+          sentAt: { gte: cooldownCutoff },
+          campaign: { userId },
+        },
+        select: { id: true },
+      });
+      if (recentContact) {
+        await db.outboundJob.update({
+          where: { id: job.id },
+          data: {
+            status: "skipped",
+            error: `Recently contacted within ${COOLDOWN_DAYS}-day cooldown.`,
+          },
+        });
+        continue;
+      }
+
+      if (job.emailVerificationStatus === "invalid") {
+        await db.outboundJob.update({
+          where: { id: job.id },
+          data: {
+            status: "skipped",
+            followUpAt: null,
+            error: `Blocked before send — invalid email: ${job.emailVerificationReason || "failed verification"}`,
+          },
+        });
+        continue;
+      }
+
+      if (!job.emailVerificationStatus || !job.emailVerifiedAt) {
+        const v = await verifyEmailAddress(targetEmail);
+        const verifiedAt = new Date();
+        if (!v.deliverable) {
+          await db.outboundJob.update({
+            where: { id: job.id },
+            data: {
+              status: "skipped",
+              followUpAt: null,
+              emailVerificationStatus: v.status,
+              emailVerificationReason: v.reason,
+              emailVerifiedAt: verifiedAt,
+              error: `Blocked before send — ${v.reason}`,
+            },
+          });
+          await logOutboundEvent(
+            job.campaignId,
+            "warning",
+            "verifier",
+            `Blocked ${targetEmail} (${job.domainName}) before send — ${v.reason}.`
+          );
+          continue;
+        }
+        await db.outboundJob.update({
+          where: { id: job.id },
+          data: {
+            emailVerificationStatus: v.status,
+            emailVerificationReason: v.reason,
+            emailVerifiedAt: verifiedAt,
+          },
+        });
+      }
+
+      const claimed = await db.outboundJob.updateMany({
+        where: {
+          id: job.id,
+          status: "queued",
+          campaign: { status: "running" },
+        },
+        data: { status: "sending" },
+      });
+      if (claimed.count === 0) continue;
+    } else {
+      const claimed = await db.outboundJob.updateMany({
+        where: {
+          id: job.id,
+          status: "sent",
+          followUpCount: 0,
+          repliedAt: null,
+          campaign: { status: "running", followUpEnabled: true },
+        },
+        data: { status: "sending" },
+      });
+      if (claimed.count === 0) continue;
+    }
+
+    // For follow-ups, try to reuse the exact mailbox that sent the original pitch
+    let sendMailbox = mailbox;
+    if (isFollowUp && job.senderMailboxId) {
+      const userMbs = await getDecryptedUserMailboxes(userId, { onlyActive: true });
+      const orig = userMbs.find((m) => m.id === job.senderMailboxId);
+      if (orig) sendMailbox = orig;
+    }
+
+    try {
+      let subject = job.subject;
+      let body = job.body;
+
+      if (isFollowUp) {
+        const followPitch = await generatePersonalizedPitch({
+          sellDomain,
+          targetDomain: job.domainName,
+          targetEmail,
+          senderName: sendMailbox.fromName || row.user.senderName || row.user.name,
+          askingPrice: job.campaign.askingPrice,
+          companyName: job.companyName,
+          companySummary: job.companySummary,
+          source: job.source,
+          angle: job.angle,
+          sourceNote: job.sourceNote,
+          isFollowUp: true,
+        });
+        subject = followPitch.subject;
+        body = followPitch.body;
+      }
+
+      const result = await sendOutboundEmail(
+        {
+          to: targetEmail,
+          subject,
+          body,
+          inReplyTo: isFollowUp && job.messageId ? job.messageId : undefined,
+          references: isFollowUp && job.messageId ? job.messageId : undefined,
+        },
+        sendMailbox
+      );
+
+      const sentAt = new Date();
+      lastSentByUser.set(userId, sentAt);
+      const jitterMs = Math.floor(Math.random() * 6000);
+      nextSendAllowedByUser.set(
+        userId,
+        new Date(sentAt.getTime() + sendGapSeconds * 1000 + jitterMs)
+      );
+
+      if (isFollowUp) {
+        await db.outboundJob.update({
+          where: { id: job.id },
+          data: {
+            status: "followed_up",
+            followUpCount: 1,
+            followUpAt: null,
+            error: null,
+          },
+        });
+        await logOutboundEvent(
+          job.campaignId,
+          "success",
+          "mailer",
+          `Follow-up sent to ${targetEmail} (${job.domainName}) via ${result.senderMailbox}.`
+        );
+      } else {
+        const delayDays = Math.max(1, job.campaign.followUpDelayDays || 4);
+        const nextFollowUp = job.campaign.followUpEnabled
+          ? new Date(sentAt.getTime() + delayDays * 24 * 60 * 60 * 1000)
+          : null;
+
+        await db.outboundJob.update({
+          where: { id: job.id },
+          data: {
+            status: "sent",
+            sentAt,
+            messageId: result.messageId,
+            senderMailbox: result.senderMailbox,
+            senderMailboxId: result.senderMailboxId,
+            followUpAt: nextFollowUp,
+            error: null,
+          },
+        });
+        await logOutboundEvent(
+          job.campaignId,
+          "success",
+          "mailer",
+          `Pitch sent to ${targetEmail} (${job.domainName}, fit ${job.fitScore}/100) via ${result.senderMailbox}.`
+        );
+      }
+
+      actions.push({
+        action: isFollowUp ? "followed_up" : "sent",
+        userId,
+        campaignId: job.campaignId,
+        domain: job.domainName,
+        targetEmail,
+        isFollowUp,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "SMTP sending failed.";
+      const attempts = job.retryCount ?? 0;
+
+      await db.outboundMailbox
+        .update({
+          where: { id: sendMailbox.id },
+          data: { lastError: msg.slice(0, 180) },
+        })
+        .catch(() => undefined);
+
+      if (isFollowUp) {
+        await db.outboundJob.update({
+          where: { id: job.id },
+          data: {
+            status: "sent",
+            retryCount: attempts + 1,
+            followUpAt:
+              attempts + 1 >= MAX_SEND_RETRIES
+                ? null
+                : new Date(Date.now() + (attempts + 1) * RETRY_BACKOFF_MS),
+            error: `follow-up error (${attempts + 1}/${MAX_SEND_RETRIES}): ${msg}`,
+          },
+        });
+        await logOutboundEvent(
+          job.campaignId,
+          "error",
+          "mailer",
+          `Follow-up failed for ${targetEmail}: ${msg}`
+        );
+      } else if (attempts + 1 >= MAX_SEND_RETRIES) {
+        await db.outboundJob.update({
+          where: { id: job.id },
+          data: { status: "failed", error: msg, retryCount: attempts + 1 },
+        });
+        await logOutboundEvent(
+          job.campaignId,
+          "error",
+          "mailer",
+          `Failed sending to ${targetEmail} after ${MAX_SEND_RETRIES} attempts: ${msg}`
+        );
+      } else {
+        await db.outboundJob.update({
+          where: { id: job.id },
+          data: {
+            status: "queued",
+            scheduledFor: new Date(
+              Date.now() + (attempts + 1) * RETRY_BACKOFF_MS
+            ),
+            retryCount: attempts + 1,
+            error: `retry ${attempts + 1}/${MAX_SEND_RETRIES}: ${msg}`,
+          },
+        });
+        await logOutboundEvent(
+          job.campaignId,
+          "warning",
+          "mailer",
+          `Retry #${attempts + 1} scheduled for ${targetEmail}: ${msg}`
+        );
+      }
+      actions.push({
+        action: "failed_sending",
+        userId,
+        domain: job.domainName,
+        error: msg,
+        isFollowUp,
+      });
+    }
+  }
+
+  return actions;
+}
+
+// ---------------------------------------------------------------------------
+// Stage 3: Enrich prospects, verify emails, generate personalized pitches
+// ---------------------------------------------------------------------------
+async function executeEnrichPhase(
+  batchSize: number,
+  budgetLeft: () => number
+): Promise<OutboundAction[]> {
+  if (budgetLeft() <= GENERATE_RESERVE_MS) return [];
+
+  const pendingJobs = await db.outboundJob.findMany({
+    where: {
+      status: "pending",
+      targetEmail: "",
+      campaign: { status: "running" },
+    },
+    include: {
+      campaign: {
+        select: {
+          id: true,
+          userId: true,
+          sellDomain: true,
+          askingPrice: true,
+          mode: true,
+          minFitScore: true,
+          analysis: true,
+          user: { select: { name: true, senderName: true } },
+        },
+      },
+    },
+    orderBy: [{ fitScore: "desc" }, { createdAt: "asc" }],
+    take: batchSize,
+  });
+
+  if (pendingJobs.length === 0) return [];
+
+  const claimedJobs: typeof pendingJobs = [];
+  for (const job of pendingJobs) {
+    const res = await db.outboundJob.updateMany({
+      where: { id: job.id, status: "pending", campaign: { status: "running" } },
+      data: { status: "enriching" },
+    });
+    if (res.count > 0) claimedJobs.push(job);
+  }
+  if (claimedJobs.length === 0) return [];
+
+  return mapWithConcurrency(
+    claimedJobs,
+    PHASE2_CONCURRENCY,
+    async (job): Promise<OutboundAction> => {
+      const targetDomain = job.domainName;
+      const sellDomain = (
+        job.sellDomain ||
+        job.campaign.sellDomain ||
+        targetDomain
+      ).toLowerCase();
+
+      const enriched = await enrichProspectDomain(targetDomain, {
+        discoveredEmails: job.allEmails,
+        companyName: job.companyName,
+        companySummary: job.companySummary,
+      });
+
+      if (!enriched.hasMx) {
+        await db.outboundJob.update({
+          where: { id: job.id },
+          data: {
+            status: "skipped",
+            error: "Domain has no mail server (likely parked/inactive).",
+          },
+        });
+        return {
+          action: "skipped",
+          campaignId: job.campaignId,
+          domain: targetDomain,
+          reason: "No MX record",
+        };
+      }
+
+      if (enriched.isParked) {
+        await db.outboundJob.update({
+          where: { id: job.id },
+          data: {
+            status: "skipped",
+            error:
+              enriched.parkedReason || "Parked / for-sale domain page detected.",
+          },
+        });
+        return {
+          action: "skipped",
+          campaignId: job.campaignId,
+          domain: targetDomain,
+          reason: enriched.parkedReason || "Parked",
+        };
+      }
+
+      let discoveredBestEmail = enriched.bestEmail;
+      let discoveredEmailSource: string | null = enriched.emailSource || null;
+      let discoveredEmailsList = enriched.emails;
+
+      if (
+        !discoveredBestEmail &&
+        enriched.hasMx &&
+        !enriched.isParked &&
+        enriched.fitBonus > 0
+      ) {
+        const vInfo = getVerifierInfo();
+        const canConfirmMailbox =
+          vInfo.externalProvider !== null ||
+          (!vInfo.port25Blocked &&
+            process.env.OUTBOUND_DISABLE_SMTP_VERIFY !== "true");
+        if (canConfirmMailbox) {
+          for (const prefix of ["hello", "info", "contact"]) {
+            const candidate = `${prefix}@${targetDomain}`;
+            const v = await verifyEmailAddress(candidate);
+            if (v.status === "valid") {
+              discoveredBestEmail = v.email;
+              discoveredEmailsList = [v.email];
+              discoveredEmailSource = "pattern_verified";
+              break;
+            }
+          }
+        }
+      }
+
+      if (!discoveredBestEmail) {
+        await db.outboundJob.update({
+          where: { id: job.id },
+          data: {
+            status: "failed",
+            companyName: enriched.companyName || job.companyName,
+            companySummary: enriched.companySummary || job.companySummary,
+            allEmails: discoveredEmailsList,
+            error: enriched.scrapeError
+              ? `Scrape error: ${enriched.scrapeError}`
+              : "No owner contact email found on site or RDAP.",
+          },
+        });
+        return {
+          action: "failed_scraping",
+          campaignId: job.campaignId,
+          domain: targetDomain,
+        };
+      }
+
+      const candidates = Array.from(
+        new Set([discoveredBestEmail, ...discoveredEmailsList].filter(Boolean))
+      );
+      const verificationPass = await verifyCandidateList(
+        candidates,
+        targetDomain,
+        3
+      );
+      const verifiedAt = new Date();
+
+      if (!verificationPass.selected) {
+        const firstAttempt = verificationPass.attempts[0];
+        const lastAttempt =
+          verificationPass.attempts[verificationPass.attempts.length - 1];
+        const failReason =
+          lastAttempt?.reason || "No deliverable email address found.";
+        await db.outboundJob.update({
+          where: { id: job.id },
+          data: {
+            status: "skipped",
+            targetEmail: firstAttempt?.email || discoveredBestEmail,
+            emailSource: discoveredEmailSource,
+            allEmails: discoveredEmailsList,
+            companyName: enriched.companyName || job.companyName,
+            companySummary: enriched.companySummary || job.companySummary,
+            emailVerificationStatus: lastAttempt?.status || "invalid",
+            emailVerificationReason: failReason,
+            emailVerifiedAt: verifiedAt,
+            error: `Email failed verification: ${failReason}`,
+          },
+        });
+        await logOutboundEvent(
+          job.campaignId,
+          "warning",
+          "verifier",
+          `Skipped ${targetDomain} — candidate email(s) failed verification (${failReason}).`
+        );
+        return {
+          action: "skipped",
+          campaignId: job.campaignId,
+          domain: targetDomain,
+          reason: failReason,
+        };
+      }
+
+      const chosenEmail = verificationPass.selected.email;
+      const chosenVerification = verificationPass.selected.verification;
+      const targetEmailPart = chosenEmail.split("@")[1] || "";
+      if (
+        targetEmailPart &&
+        targetEmailPart !== targetDomain &&
+        !(await hasMxRecord(targetEmailPart))
+      ) {
+        await db.outboundJob.update({
+          where: { id: job.id },
+          data: {
+            status: "failed",
+            allEmails: discoveredEmailsList,
+            error: `Contact domain ${targetEmailPart} has no MX record.`,
+          },
+        });
+        return {
+          action: "failed_scraping",
+          campaignId: job.campaignId,
+          domain: targetDomain,
+        };
+      }
+
+      const fitScore = calculateFitScore({
+        baseScore: job.fitScore || 50,
+        hasActiveSite: enriched.fitBonus > 0,
+        bestEmail: chosenEmail,
+        targetDomain,
+      });
+
+      const minFitScore = job.campaign.minFitScore ?? 0;
+      if (fitScore < minFitScore) {
+        await db.outboundJob.update({
+          where: { id: job.id },
+          data: {
+            status: "skipped",
+            targetEmail: chosenEmail,
+            emailSource: discoveredEmailSource,
+            allEmails: discoveredEmailsList,
+            companyName: enriched.companyName || job.companyName,
+            companySummary: enriched.companySummary || job.companySummary,
+            emailVerificationStatus: chosenVerification.status,
+            emailVerificationReason: chosenVerification.reason,
+            emailVerifiedAt: verifiedAt,
+            fitScore,
+            error: `Low buyer fit score (${fitScore}/100 < min ${minFitScore}).`,
+          },
+        });
+        return {
+          action: "skipped",
+          campaignId: job.campaignId,
+          domain: targetDomain,
+          reason: `Fit ${fitScore} < ${minFitScore}`,
+        };
+      }
+
+      const analysisObj = job.campaign.analysis as {
+        industry?: string;
+        upgradeAngles?: string[];
+      } | null;
+      const pitch = await generatePersonalizedPitch({
+        sellDomain,
+        targetDomain,
+        targetEmail: chosenEmail,
+        senderName: job.campaign.user.senderName || job.campaign.user.name,
+        askingPrice: job.campaign.askingPrice,
+        companyName: enriched.companyName || job.companyName,
+        companySummary: enriched.companySummary || job.companySummary,
+        source: job.source,
+        angle: job.angle,
+        sourceNote: job.sourceNote,
+        domainIndustry: analysisObj?.industry || null,
+        upgradeAngles: Array.isArray(analysisObj?.upgradeAngles)
+          ? analysisObj.upgradeAngles
+          : null,
+      });
+
+      if (pitch.skipped) {
+        const skipReason = pitch.skipReason || "Not a relevant buyer";
+        await db.outboundJob.update({
+          where: { id: job.id },
+          data: {
+            status: "skipped",
+            targetEmail: chosenEmail,
+            emailSource: discoveredEmailSource,
+            allEmails: discoveredEmailsList,
+            companyName: enriched.companyName || job.companyName,
+            companySummary: enriched.companySummary || job.companySummary,
+            emailVerificationStatus: chosenVerification.status,
+            emailVerificationReason: chosenVerification.reason,
+            emailVerifiedAt: verifiedAt,
+            fitScore,
+            error: `AI relevance filter: ${skipReason}`,
+          },
+        });
+        await logOutboundEvent(
+          job.campaignId,
+          "info",
+          "ai",
+          `Skipped ${targetDomain} (AI filter): ${skipReason}`
+        );
+        return {
+          action: "skipped",
+          campaignId: job.campaignId,
+          domain: targetDomain,
+          reason: skipReason,
+        };
+      }
+
+      const isReview = job.campaign.mode === "review";
+      await db.outboundJob.update({
+        where: { id: job.id },
+        data: {
+          status: isReview ? "draft_ready" : "queued",
+          targetEmail: chosenEmail,
+          emailSource: discoveredEmailSource,
+          allEmails: discoveredEmailsList,
+          companyName: enriched.companyName || job.companyName,
+          companySummary: enriched.companySummary || job.companySummary,
+          emailVerificationStatus: chosenVerification.status,
+          emailVerificationReason: chosenVerification.reason,
+          emailVerifiedAt: verifiedAt,
+          fitScore,
+          subject: pitch.subject,
+          body: pitch.body,
+          scheduledFor: new Date(),
+          error: null,
+        },
+      });
+
+      await logOutboundEvent(
+        job.campaignId,
+        "info",
+        "ai",
+        `${isReview ? "Draft ready" : "Queued"} ${targetDomain} -> ${chosenEmail} [${chosenVerification.status}] (${pitch.aiGenerated ? "AI" : "template"}, fit ${fitScore}/100).`
+      );
+
+      return {
+        action: "generated",
+        userId: job.campaign.userId,
+        campaignId: job.campaignId,
+        domain: targetDomain,
+        targetEmail: chosenEmail,
+        fitScore,
+      };
+    }
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Stage 4: Complete campaigns when all work & follow-ups finish
+// ---------------------------------------------------------------------------
+async function executeCampaignCompletion(): Promise<OutboundAction[]> {
+  const actions: OutboundAction[] = [];
+
+  const activeCampaigns = await db.outboundCampaign.findMany({
+    where: { status: "running", phase: "processing" },
+    select: { id: true, userId: true, name: true, followUpEnabled: true },
+  });
+  if (activeCampaigns.length === 0) return actions;
+
+  const campaignIds = activeCampaigns.map((c) => c.id);
+  const [inFlightCounts, pendingFollowUps] = await Promise.all([
+    db.outboundJob.groupBy({
+      by: ["campaignId"],
+      where: {
+        campaignId: { in: campaignIds },
+        status: { in: IN_FLIGHT_STATUSES },
+      },
+      _count: { id: true },
+    }),
+    db.outboundJob.groupBy({
+      by: ["campaignId"],
+      where: {
+        campaignId: { in: campaignIds },
+        status: "sent",
+        followUpCount: 0,
+        followUpAt: { not: null },
+        repliedAt: null,
+      },
+      _count: { id: true },
+    }),
+  ]);
+
+  const hasInFlight = new Set(inFlightCounts.map((r) => r.campaignId));
+  const hasFollowUps = new Set(pendingFollowUps.map((r) => r.campaignId));
+
+  for (const camp of activeCampaigns) {
+    if (hasInFlight.has(camp.id)) continue;
+    if (camp.followUpEnabled && hasFollowUps.has(camp.id)) continue;
+
+    await db.outboundCampaign.update({
+      where: { id: camp.id },
+      data: { status: "completed", phase: "completed" },
+    });
+    await logOutboundEvent(
+      camp.id,
+      "success",
+      "campaign",
+      `Campaign "${camp.name}" completed.`
+    );
+    actions.push({
+      action: "campaign_completed",
+      userId: camp.userId,
+      campaignId: camp.id,
+      campaignName: camp.name,
+    });
+  }
+
+  return actions;
+}
+
+export interface ProcessTickResult {
+  status: "processed" | "idle";
+  actions?: OutboundAction[];
+  message?: string;
+  retryAfterMs?: number;
+}
+
+export async function processTick(batchSize = 5): Promise<ProcessTickResult> {
+  if (globalForProcessor.__outboundingTickActive) {
+    return {
+      status: "idle",
+      message: "Another worker tick is currently running.",
+      retryAfterMs: 3_000,
+    };
+  }
+
+  globalForProcessor.__outboundingTickActive = true;
+  try {
+    const now = new Date();
+    const tickStart = Date.now();
+    const budgetLeft = () => TICK_BUDGET_MS - (Date.now() - tickStart);
+
+    await recoverStuckJobs(now);
+
+    const allActions: OutboundAction[] = [];
+
+    allActions.push(...(await executePortfolioAutopilot()));
+    allActions.push(...(await executeDiscoveryPhase(now)));
+    await syncAllActiveUsersImap();
+    allActions.push(...(await executeSendPhase(batchSize)));
+    allActions.push(
+      ...(await executeEnrichPhase(
+        Math.max(batchSize, ENRICH_BATCH_SIZE),
+        budgetLeft
+      ))
+    );
+    allActions.push(...(await executeCampaignCompletion()));
+
+    if (allActions.some((a) => a.action !== "rate_limited")) {
+      return { status: "processed", actions: allActions };
+    }
+
+    const rateLimited = allActions.some((a) => a.action === "rate_limited");
+    return {
+      status: "idle",
+      message: rateLimited
+        ? "Waiting for per-user send pacing window."
+        : "Background worker idle — standing by for campaigns or follow-ups.",
+      retryAfterMs: rateLimited ? 10_000 : undefined,
+    };
+  } finally {
+    globalForProcessor.__outboundingTickActive = false;
+  }
+}

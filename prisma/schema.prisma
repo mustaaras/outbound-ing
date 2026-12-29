@@ -1,0 +1,191 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                   String             @id @default(cuid())
+  name                 String?
+  email                String             @unique
+  password             String?
+  senderName           String?
+  planTier             String             @default("free") // free | starter | pro
+  stripeCustomerId     String?            @unique
+  stripeSubscriptionId String?            @unique
+  subscriptionStatus   String?
+  currentPeriodEnd     DateTime?
+  afternicApiKey       String?
+  afternicApiSecret    String?
+  spaceshipApiKey      String?
+  spaceshipApiSecret   String?
+  afternicLastSyncAt   DateTime?
+  spaceshipLastSyncAt  DateTime?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  domains              PortfolioDomain[]
+  mailboxes            OutboundMailbox[]
+  campaigns            OutboundCampaign[]
+  autopilot            AutopilotConfig?
+  optOuts              OptOut[]
+}
+
+model PortfolioDomain {
+  id            String    @id @default(cuid())
+  userId        String
+  name          String
+  askingPrice   Float?
+  minOfferPrice Float?
+  expiresAt     DateTime?
+  source        String    @default("manual") // manual | bulk | afternic | spaceship
+  status        String    @default("active") // active | sold | delisted | paused
+  externalId    String?
+  lastSyncedAt  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
+  @@index([userId, status])
+}
+
+model OutboundMailbox {
+  id             String    @id @default(cuid())
+  userId         String
+  label          String
+  fromName       String
+  fromAddress    String
+  replyTo        String?
+  provider       String    @default("gmail") // gmail | outlook | zoho | fastmail | custom
+  smtpHost       String
+  smtpPort       Int       @default(587)
+  smtpSecure     Boolean   @default(false)
+  smtpUser       String
+  smtpPass       String // AES-256-GCM encrypted
+  imapHost       String?
+  imapPort       Int       @default(993)
+  imapEnabled    Boolean   @default(true)
+  dailyCap       Int       @default(40)
+  isActive       Boolean   @default(true)
+  lastVerifiedAt DateTime?
+  lastError      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, fromAddress])
+  @@index([userId, isActive])
+}
+
+model OutboundCampaign {
+  id                String          @id @default(cuid())
+  userId            String
+  name              String
+  status            String          @default("draft") // draft | running | paused | completed
+  sellDomain        String?
+  askingPrice       Float?
+  mode              String          @default("autopilot") // autopilot | review
+  scopes            String[]        @default(["taken_tlds", "crt_variants", "github", "hackernews", "appstore", "software_dirs", "local_biz", "web_keywords"])
+  analysis          Json?
+  phase             String          @default("processing")
+  followUpEnabled   Boolean         @default(true)
+  followUpDelayDays Int             @default(4)
+  minFitScore       Int             @default(30)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobs              OutboundJob[]
+  events            OutboundEvent[]
+
+  @@index([userId, status])
+}
+
+model OutboundJob {
+  id                      String           @id @default(cuid())
+  campaignId              String
+  domainName              String
+  sellDomain              String?
+  targetEmail             String
+  subject                 String
+  body                    String
+  status                  String           @default("pending")
+  error                   String?
+  scheduledFor            DateTime
+  sentAt                  DateTime?
+  retryCount              Int              @default(0)
+  source                  String           @default("taken_tlds")
+  sourceUrl               String?
+  sourceNote              String?
+  companyName             String?
+  companySummary          String?
+  fitScore                Int              @default(50)
+  angle                   String?
+  emailSource             String?
+  allEmails               String[]         @default([])
+  senderMailbox           String?
+  senderMailboxId         String?
+  messageId               String?
+  followUpCount           Int              @default(0)
+  followUpAt              DateTime?
+  repliedAt               DateTime?
+  emailVerificationStatus String?
+  emailVerificationReason String?
+  emailVerifiedAt         DateTime?
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+  campaign                OutboundCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, domainName])
+  @@index([campaignId])
+  @@index([status])
+  @@index([status, scheduledFor])
+  @@index([targetEmail])
+  @@index([followUpAt])
+  @@index([senderMailboxId, sentAt])
+}
+
+model OutboundEvent {
+  id         String           @id @default(cuid())
+  campaignId String
+  level      String           @default("info")
+  scope      String?
+  message    String
+  createdAt  DateTime         @default(now())
+  campaign   OutboundCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId, createdAt])
+}
+
+model AutopilotConfig {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  enabled           Boolean  @default(false)
+  sendGapSeconds    Int      @default(300)
+  dailySendCap      Int      @default(120)
+  minFitScore       Int      @default(70)
+  followUpEnabled   Boolean  @default(true)
+  followUpDelayDays Int      @default(4)
+  minDomainPrice    Float    @default(0)
+  skipTrademarks    Boolean  @default(true)
+  excludedPatterns  String[] @default([])
+  scopes            String[] @default(["taken_tlds", "crt_variants", "github", "hackernews", "appstore", "software_dirs", "local_biz", "web_keywords"])
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model OptOut {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  userId    String?
+  reason    String?
+  createdAt DateTime @default(now())
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([email])
+  @@index([userId])
+}

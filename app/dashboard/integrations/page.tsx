@@ -1,0 +1,319 @@
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import {
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  RefreshCw,
+  Trash2,
+  KeyRound,
+  Lock,
+} from "lucide-react";
+import { formatRelativeTime } from "@/lib/utils";
+
+interface ProviderStatus {
+  connected: boolean;
+  maskedKey: string | null;
+  lastSyncAt: string | null;
+}
+
+export default function IntegrationsPage() {
+  const [spaceship, setSpaceship] = useState<ProviderStatus | null>(null);
+  const [afternic, setAfternic] = useState<ProviderStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  const [ssKey, setSsKey] = useState("");
+  const [ssSecret, setSsSecret] = useState("");
+  const [ssBusy, setSsBusy] = useState(false);
+
+  const [anKey, setAnKey] = useState("");
+  const [anSecret, setAnSecret] = useState("");
+  const [anBusy, setAnBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch("/api/integrations", { cache: "no-store" });
+      if (!res.ok) throw new Error("Failed to load integrations");
+      const data = await res.json();
+      setSpaceship(data.spaceship);
+      setAfternic(data.afternic);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function saveProvider(provider: "spaceship" | "afternic") {
+    const apiKey = provider === "spaceship" ? ssKey : anKey;
+    const apiSecret = provider === "spaceship" ? ssSecret : anSecret;
+    const setBusy = provider === "spaceship" ? setSsBusy : setAnBusy;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/integrations", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider, apiKey, apiSecret }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setNotice({ type: "err", text: data?.error || "Failed to verify & save credentials." });
+      } else {
+        setNotice({
+          type: "ok",
+          text: `${provider === "spaceship" ? "Spaceship SellerHub" : "Afternic"} connected & verified${data.count !== undefined ? ` (${data.count} domains found)` : ""}.`,
+        });
+        if (provider === "spaceship") {
+          setSsKey("");
+          setSsSecret("");
+        } else {
+          setAnKey("");
+          setAnSecret("");
+        }
+        await load();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function disconnect(provider: "spaceship" | "afternic") {
+    if (!confirm(`Disconnect ${provider} API keys?`)) return;
+    await fetch("/api/integrations", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider, disconnect: true }),
+    });
+    await load();
+  }
+
+  async function syncNow(provider: "spaceship" | "afternic") {
+    const setBusy = provider === "spaceship" ? setSsBusy : setAnBusy;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/domains/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ providers: [provider] }),
+      });
+      const data = await res.json();
+      const r = data?.results?.[0];
+      if (!res.ok || !r?.ok) {
+        setNotice({ type: "err", text: r?.error || data?.error || "Sync failed." });
+      } else {
+        setNotice({
+          type: "ok",
+          text: `${provider === "spaceship" ? "Spaceship" : "Afternic"} synced: +${r.added} added, ${r.updated} updated, ${r.delisted} delisted.`,
+        });
+        await load();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-12">
+        <Loader2 className="h-6 w-6 animate-spin text-emerald-500" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">
+          Marketplace Integrations
+        </h1>
+        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+          Connect your Spaceship SellerHub & Afternic API keys to automatically import listings, BIN prices, and expiry dates.
+        </p>
+      </div>
+
+      <div className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-xs text-zinc-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-400">
+        <Lock className="h-4 w-4 shrink-0 text-emerald-400" />
+        Read-only portfolio sync. All API keys and secrets are encrypted at rest using AES-256-GCM and never exposed to the browser.
+      </div>
+
+      {notice && (
+        <div
+          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
+            notice.type === "ok"
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+              : "border-red-500/30 bg-red-500/10 text-red-400"
+          }`}
+        >
+          {notice.type === "ok" ? <CheckCircle2 className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
+          {notice.text}
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Spaceship SellerHub */}
+        <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-white/10 dark:bg-white/[0.03]">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">
+                Spaceship SellerHub
+              </h2>
+              <p className="mt-1 text-xs text-zinc-500">
+                Create an API key under Spaceship → API Manager with SellerHub read access (and optional Domains read for expiry dates).
+              </p>
+            </div>
+            <span
+              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                spaceship?.connected
+                  ? "bg-emerald-500/15 text-emerald-400"
+                  : "bg-zinc-500/15 text-zinc-400"
+              }`}
+            >
+              {spaceship?.connected ? "Connected" : "Not connected"}
+            </span>
+          </div>
+
+          {spaceship?.connected && (
+            <div className="mt-4 flex items-center justify-between rounded-lg border border-white/10 bg-white/5 px-3.5 py-2.5 text-xs">
+              <div>
+                <p className="font-mono text-zinc-300">Key: {spaceship.maskedKey}</p>
+                <p className="text-zinc-500">
+                  Last sync: {formatRelativeTime(spaceship.lastSyncAt)}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => syncNow("spaceship")}
+                  disabled={ssBusy}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-60"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${ssBusy ? "animate-spin" : ""}`} />
+                  Sync Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => disconnect("spaceship")}
+                  className="rounded-lg p-1.5 text-zinc-500 hover:text-red-400"
+                  title="Disconnect"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="mt-4 space-y-3">
+            <input
+              type="text"
+              value={ssKey}
+              onChange={(e) => setSsKey(e.target.value)}
+              placeholder="Spaceship API Key"
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+            />
+            <input
+              type="password"
+              value={ssSecret}
+              onChange={(e) => setSsSecret(e.target.value)}
+              placeholder="Spaceship API Secret"
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+            />
+            <button
+              type="button"
+              onClick={() => saveProvider("spaceship")}
+              disabled={ssBusy || !ssKey.trim() || !ssSecret.trim()}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-sm font-medium text-emerald-500 hover:bg-emerald-500/20 disabled:opacity-50"
+            >
+              {ssBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
+              Test & Save Spaceship Keys
+            </button>
+          </div>
+        </div>
+
+        {/* Afternic */}
+        <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-white/10 dark:bg-white/[0.03]">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">
+                Afternic API v3
+              </h2>
+              <p className="mt-1 text-xs text-zinc-500">
+                Use your Afternic / GoDaddy Developer SSO API Key & Secret to sync active listings and BIN prices.
+              </p>
+            </div>
+            <span
+              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                afternic?.connected
+                  ? "bg-emerald-500/15 text-emerald-400"
+                  : "bg-zinc-500/15 text-zinc-400"
+              }`}
+            >
+              {afternic?.connected ? "Connected" : "Not connected"}
+            </span>
+          </div>
+
+          {afternic?.connected && (
+            <div className="mt-4 flex items-center justify-between rounded-lg border border-white/10 bg-white/5 px-3.5 py-2.5 text-xs">
+              <div>
+                <p className="font-mono text-zinc-300">Key: {afternic.maskedKey}</p>
+                <p className="text-zinc-500">
+                  Last sync: {formatRelativeTime(afternic.lastSyncAt)}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => syncNow("afternic")}
+                  disabled={anBusy}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-60"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${anBusy ? "animate-spin" : ""}`} />
+                  Sync Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => disconnect("afternic")}
+                  className="rounded-lg p-1.5 text-zinc-500 hover:text-red-400"
+                  title="Disconnect"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="mt-4 space-y-3">
+            <input
+              type="text"
+              value={anKey}
+              onChange={(e) => setAnKey(e.target.value)}
+              placeholder="Afternic API Key"
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+            />
+            <input
+              type="password"
+              value={anSecret}
+              onChange={(e) => setAnSecret(e.target.value)}
+              placeholder="Afternic API Secret"
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+            />
+            <button
+              type="button"
+              onClick={() => saveProvider("afternic")}
+              disabled={anBusy || !anKey.trim() || !anSecret.trim()}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm font-medium text-amber-400 hover:bg-amber-500/20 disabled:opacity-50"
+            >
+              {anBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
+              Test & Save Afternic Keys
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
