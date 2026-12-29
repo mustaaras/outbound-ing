@@ -47,7 +47,7 @@ function GoogleButton({
           onStart();
           void signIn("google", { callbackUrl });
         }}
-        className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-white/15 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-100 disabled:opacity-60"
+        className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-zinc-300 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-900 shadow-xs transition hover:bg-zinc-50 disabled:opacity-60 dark:border-white/15"
       >
         {loading ? (
           <Loader2 className="h-4 w-4 animate-spin text-zinc-700" />
@@ -58,11 +58,11 @@ function GoogleButton({
       </button>
 
       <div className="relative my-2 flex items-center py-1">
-        <div className="flex-grow border-t border-white/10" />
+        <div className="flex-grow border-t border-zinc-200 dark:border-white/10" />
         <span className="mx-3 shrink-0 text-[11px] uppercase tracking-wide text-zinc-500">
           or continue with email
         </span>
-        <div className="flex-grow border-t border-white/10" />
+        <div className="flex-grow border-t border-zinc-200 dark:border-white/10" />
       </div>
     </>
   );
@@ -104,10 +104,10 @@ function LoginFormInner({ googleEnabled }: { googleEnabled: boolean }) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="mt-8 space-y-4 rounded-2xl border border-white/10 bg-[#0f0f13] p-7 shadow-xl"
+      className="mt-8 space-y-4 rounded-2xl border border-zinc-200 bg-white p-7 shadow-xl shadow-zinc-200/50 dark:border-white/10 dark:bg-[#0f0f13] dark:shadow-none"
     >
       {error && (
-        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-400">
+        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-600 dark:text-red-400">
           {error}
         </div>
       )}
@@ -121,7 +121,7 @@ function LoginFormInner({ googleEnabled }: { googleEnabled: boolean }) {
       )}
 
       <div>
-        <label className="mb-1.5 block text-xs font-medium text-zinc-400">
+        <label className="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
           Email address
         </label>
         <input
@@ -130,11 +130,11 @@ function LoginFormInner({ googleEnabled }: { googleEnabled: boolean }) {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@domain.com"
-          className="w-full rounded-lg border border-white/10 bg-white/5 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
         />
       </div>
       <div>
-        <label className="mb-1.5 block text-xs font-medium text-zinc-400">
+        <label className="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
           Password
         </label>
         <input
@@ -143,7 +143,7 @@ function LoginFormInner({ googleEnabled }: { googleEnabled: boolean }) {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="••••••••"
-          className="w-full rounded-lg border border-white/10 bg-white/5 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
         />
       </div>
       <button
@@ -160,9 +160,9 @@ function LoginFormInner({ googleEnabled }: { googleEnabled: boolean }) {
           </>
         )}
       </button>
-      <p className="pt-2 text-center text-xs text-zinc-400">
+      <p className="pt-2 text-center text-xs text-zinc-600 dark:text-zinc-400">
         Don&apos;t have an account?{" "}
-        <Link href="/signup" className="text-emerald-400 hover:underline">
+        <Link href="/signup" className="text-emerald-600 hover:underline dark:text-emerald-400">
           Create one free
         </Link>
       </p>
@@ -174,8 +174,8 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
   return (
     <Suspense
       fallback={
-        <div className="mt-8 flex justify-center rounded-2xl border border-white/10 bg-[#0f0f13] p-12">
-          <Loader2 className="h-5 w-5 animate-spin text-emerald-400" />
+        <div className="mt-8 flex justify-center rounded-2xl border border-zinc-200 bg-white p-12 dark:border-white/10 dark:bg-[#0f0f13]">
+          <Loader2 className="h-5 w-5 animate-spin text-emerald-500" />
         </div>
       }
     >
@@ -231,10 +231,10 @@ export function SignupForm({ googleEnabled }: { googleEnabled: boolean }) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="mt-8 space-y-4 rounded-2xl border border-white/10 bg-[#0f0f13] p-7 shadow-xl"
+      className="mt-8 space-y-4 rounded-2xl border border-zinc-200 bg-white p-7 shadow-xl shadow-zinc-200/50 dark:border-white/10 dark:bg-[#0f0f13] dark:shadow-none"
     >
       {error && (
-        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-400">
+        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-600 dark:text-red-400">
           {error}
         </div>
       )}
@@ -248,7 +248,7 @@ export function SignupForm({ googleEnabled }: { googleEnabled: boolean }) {
       )}
 
       <div>
-        <label className="mb-1.5 block text-xs font-medium text-zinc-400">
+        <label className="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
           Your name (used as email sign-off)
         </label>
         <input
@@ -257,11 +257,11 @@ export function SignupForm({ googleEnabled }: { googleEnabled: boolean }) {
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Alex Rivera"
-          className="w-full rounded-lg border border-white/10 bg-white/5 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
         />
       </div>
       <div>
-        <label className="mb-1.5 block text-xs font-medium text-zinc-400">
+        <label className="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
           Email address
         </label>
         <input
@@ -270,11 +270,11 @@ export function SignupForm({ googleEnabled }: { googleEnabled: boolean }) {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@domain.com"
-          className="w-full rounded-lg border border-white/10 bg-white/5 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
         />
       </div>
       <div>
-        <label className="mb-1.5 block text-xs font-medium text-zinc-400">
+        <label className="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
           Password (min 8 characters)
         </label>
         <input
@@ -284,7 +284,7 @@ export function SignupForm({ googleEnabled }: { googleEnabled: boolean }) {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="••••••••"
-          className="w-full rounded-lg border border-white/10 bg-white/5 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
         />
       </div>
       <button
@@ -301,9 +301,9 @@ export function SignupForm({ googleEnabled }: { googleEnabled: boolean }) {
           </>
         )}
       </button>
-      <p className="pt-2 text-center text-xs text-zinc-400">
+      <p className="pt-2 text-center text-xs text-zinc-600 dark:text-zinc-400">
         Already have an account?{" "}
-        <Link href="/login" className="text-emerald-400 hover:underline">
+        <Link href="/login" className="text-emerald-600 hover:underline dark:text-emerald-400">
           Sign in
         </Link>
       </p>

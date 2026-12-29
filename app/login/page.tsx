@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BrandLogo } from "@/components/brand-logo";
 import { LoginForm } from "@/components/auth-forms";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export const dynamic = "force-dynamic";
 
@@ -11,14 +12,19 @@ export default function LoginPage() {
   );
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#09090b] px-4 py-12">
+    <div className="relative flex min-h-screen flex-col items-center justify-center bg-zinc-50 px-4 py-12 dark:bg-[#09090b]">
+      <div className="absolute right-4 top-4">
+        <ThemeToggle />
+      </div>
       <div className="w-full max-w-md">
         <div className="flex flex-col items-center text-center">
           <Link href="/">
             <BrandLogo size="lg" />
           </Link>
-          <h1 className="mt-6 text-2xl font-bold text-white">Welcome back</h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <h1 className="mt-6 text-2xl font-bold text-zinc-900 dark:text-white">
+            Welcome back
+          </h1>
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
             Sign in to manage your domain outbound campaigns.
           </p>
         </div>
