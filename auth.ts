@@ -3,7 +3,7 @@ import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
-import { sendWelcomeEmail } from "@/lib/transactional-email";
+import { authConfig } from "@/auth.config";
 
 const hasGoogle = Boolean(
   process.env.GOOGLE_CLIENT_ID?.trim() &&
@@ -11,11 +11,7 @@ const hasGoogle = Boolean(
 );
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  session: { strategy: "jwt" },
-  pages: {
-    signIn: "/login",
-  },
-  trustHost: true,
+  ...authConfig,
   providers: [
     ...(hasGoogle
       ? [
@@ -64,6 +60,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             },
           });
           user.id = created.id;
+          const { sendWelcomeEmail } = await import(
+            "@/lib/transactional-email"
+          );
           void sendWelcomeEmail({ to: email, name: created.name }).catch((err) =>
             console.error("[Brevo] Welcome email failed:", err)
           );
