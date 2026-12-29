@@ -63,3 +63,12 @@ Verify `outbound.ing` as a sending domain in Brevo (SPF/DKIM), then set:
 - `BREVO_REPLY_TO` (default `support@outbound.ing`)
 
 Sends branded welcome emails, 1-hour password reset links (`/forgot-password`), plan upgrade confirmations, and instant buyer reply alerts when IMAP sync detects a reply.
+
+## Cloudflare Turnstile (Bot Protection)
+
+Create a Turnstile widget in Cloudflare for `outbound.ing`, then set:
+
+- `TURNSTILE_SITE_KEY`
+- `TURNSTILE_SECRET_KEY`
+
+Evaluated dynamically at runtime — automatically enabled on `/signup` and `/forgot-password` once both keys are present.

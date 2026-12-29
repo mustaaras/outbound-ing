@@ -15,6 +15,7 @@ model User {
   password             String?
   passwordResetToken   String?            @unique
   passwordResetExpires DateTime?
+  acceptedTermsAt      DateTime?
   senderName           String?
   planTier             String             @default("free") // free | starter | pro
   stripeCustomerId     String?            @unique

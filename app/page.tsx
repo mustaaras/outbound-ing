@@ -352,6 +352,12 @@ export default async function LandingPage() {
           <BrandLogo size="sm" />
           <p>© {new Date().getFullYear()} outbound.ing — Autonomous Domain Outbound</p>
           <div className="flex items-center gap-5">
+            <Link href="/terms" className="hover:text-zinc-900 dark:hover:text-zinc-300">
+              Terms
+            </Link>
+            <Link href="/privacy" className="hover:text-zinc-900 dark:hover:text-zinc-300">
+              Privacy
+            </Link>
             {isSignedIn ? (
               <Link href="/dashboard" className="hover:text-zinc-900 dark:hover:text-zinc-300">
                 Dashboard

@@ -3,9 +3,14 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { sendPasswordResetEmail } from "@/lib/transactional-email";
+import {
+  getClientIpFromRequest,
+  verifyTurnstileToken,
+} from "@/lib/turnstile";
 
 const schema = z.object({
   email: z.string().trim().email("Valid email is required").max(160),
+  turnstileToken: z.string().optional(),
 });
 
 export async function POST(req: Request) {
@@ -15,6 +20,17 @@ export async function POST(req: Request) {
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message || "Invalid email" },
+        { status: 400 }
+      );
+    }
+
+    const turnstile = await verifyTurnstileToken(
+      parsed.data.turnstileToken,
+      getClientIpFromRequest(req)
+    );
+    if (!turnstile.ok) {
+      return NextResponse.json(
+        { error: turnstile.error || "Human verification failed." },
         { status: 400 }
       );
     }

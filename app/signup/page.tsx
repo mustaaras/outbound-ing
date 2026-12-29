@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BrandLogo } from "@/components/brand-logo";
 import { SignupForm } from "@/components/auth-forms";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { getTurnstileSiteKey, isTurnstileEnabled } from "@/lib/turnstile";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +11,7 @@ export default function SignupPage() {
     process.env.GOOGLE_CLIENT_ID?.trim() &&
       process.env.GOOGLE_CLIENT_SECRET?.trim()
   );
+  const turnstileSiteKey = isTurnstileEnabled() ? getTurnstileSiteKey() : "";
 
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center bg-zinc-50 px-4 py-12 dark:bg-[#09090b]">
@@ -28,7 +30,10 @@ export default function SignupPage() {
             Start free with 5 domains, 1 mailbox & 8-scope buyer discovery.
           </p>
         </div>
-        <SignupForm googleEnabled={googleEnabled} />
+        <SignupForm
+          googleEnabled={googleEnabled}
+          turnstileSiteKey={turnstileSiteKey}
+        />
       </div>
     </div>
   );

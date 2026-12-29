@@ -4,7 +4,16 @@ import { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
-import { Loader2, ArrowRight } from "lucide-react";
+import {
+  Loader2,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  Check,
+  X,
+} from "lucide-react";
+import { evaluatePassword, PASSWORD_CHECKS } from "@/lib/password";
+import { TurnstileWidget } from "@/components/turnstile-widget";
 
 function GoogleIcon() {
   return (
@@ -74,6 +83,7 @@ function LoginFormInner({ googleEnabled }: { googleEnabled: boolean }) {
   const callbackUrl = params.get("callbackUrl") || "/dashboard";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState("");
@@ -145,14 +155,28 @@ function LoginFormInner({ googleEnabled }: { googleEnabled: boolean }) {
             Forgot password?
           </Link>
         </div>
-        <input
-          type="password"
-          required
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="••••••••"
-          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
-        />
+        <div className="relative">
+          <input
+            type={showPassword ? "text" : "password"}
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="••••••••"
+            className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 pr-10 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((v) => !v)}
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+          >
+            {showPassword ? (
+              <EyeOff className="h-4 w-4" />
+            ) : (
+              <Eye className="h-4 w-4" />
+            )}
+          </button>
+        </div>
       </div>
       <button
         type="submit"
@@ -170,7 +194,10 @@ function LoginFormInner({ googleEnabled }: { googleEnabled: boolean }) {
       </button>
       <p className="pt-2 text-center text-xs text-zinc-600 dark:text-zinc-400">
         Don&apos;t have an account?{" "}
-        <Link href="/signup" className="text-emerald-600 hover:underline dark:text-emerald-400">
+        <Link
+          href="/signup"
+          className="text-emerald-600 hover:underline dark:text-emerald-400"
+        >
           Create one free
         </Link>
       </p>
@@ -192,28 +219,81 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
   );
 }
 
-export function SignupForm({ googleEnabled }: { googleEnabled: boolean }) {
+export function SignupForm({
+  googleEnabled,
+  turnstileSiteKey = "",
+}: {
+  googleEnabled: boolean;
+  turnstileSiteKey?: string;
+}) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const pwEval = evaluatePassword(password);
+  const passwordsMatch =
+    confirmPassword.length > 0 && password === confirmPassword;
+  const showMismatch =
+    confirmPassword.length > 0 && password !== confirmPassword;
+  const needsTurnstile = Boolean(turnstileSiteKey);
+
+  const strengthColors = [
+    "bg-zinc-200 dark:bg-white/10",
+    "bg-red-500",
+    "bg-amber-500",
+    "bg-sky-500",
+    "bg-emerald-500",
+  ];
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+
+    if (!pwEval.isValid) {
+      setError("Please meet all password requirements.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+    if (!acceptedTerms) {
+      setError("Please agree to the Terms of Service and Privacy Policy.");
+      return;
+    }
+    if (needsTurnstile && !turnstileToken) {
+      setError("Please complete the human verification check.");
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await fetch("/api/auth/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({
+          name,
+          email,
+          password,
+          confirmPassword,
+          acceptedTerms,
+          turnstileToken: turnstileToken || undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data?.error || "Failed to create account.");
+        if (needsTurnstile) setTurnstileResetKey((k) => k + 1);
         setLoading(false);
         return;
       }
@@ -231,6 +311,7 @@ export function SignupForm({ googleEnabled }: { googleEnabled: boolean }) {
       }
     } catch {
       setError("Network error. Please try again.");
+      if (needsTurnstile) setTurnstileResetKey((k) => k + 1);
     } finally {
       setLoading(false);
     }
@@ -262,6 +343,7 @@ export function SignupForm({ googleEnabled }: { googleEnabled: boolean }) {
         <input
           type="text"
           required
+          autoComplete="name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Alex Rivera"
@@ -275,6 +357,7 @@ export function SignupForm({ googleEnabled }: { googleEnabled: boolean }) {
         <input
           type="email"
           required
+          autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@domain.com"
@@ -283,22 +366,168 @@ export function SignupForm({ googleEnabled }: { googleEnabled: boolean }) {
       </div>
       <div>
         <label className="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
-          Password (min 8 characters)
+          Password
         </label>
-        <input
-          type="password"
-          required
-          minLength={8}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="••••••••"
-          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
-        />
+        <div className="relative">
+          <input
+            type={showPassword ? "text" : "password"}
+            required
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Create a strong password"
+            className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 pr-10 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((v) => !v)}
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+          >
+            {showPassword ? (
+              <EyeOff className="h-4 w-4" />
+            ) : (
+              <Eye className="h-4 w-4" />
+            )}
+          </button>
+        </div>
+
+        {password.length > 0 && (
+          <div className="mt-2.5 space-y-2">
+            <div className="flex items-center gap-1.5">
+              {[1, 2, 3, 4].map((idx) => (
+                <div
+                  key={idx}
+                  className={`h-1 flex-1 rounded-full transition-colors ${
+                    pwEval.score >= idx
+                      ? strengthColors[pwEval.score]
+                      : "bg-zinc-200 dark:bg-white/10"
+                  }`}
+                />
+              ))}
+              <span className="ml-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                {pwEval.label}
+              </span>
+            </div>
+            <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+              {PASSWORD_CHECKS.map((rule) => {
+                const passed = pwEval[rule.key];
+                return (
+                  <li
+                    key={rule.key}
+                    className={`flex items-center gap-1.5 text-[11px] ${
+                      passed
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-zinc-500 dark:text-zinc-400"
+                    }`}
+                  >
+                    {passed ? (
+                      <Check className="h-3 w-3 shrink-0" />
+                    ) : (
+                      <X className="h-3 w-3 shrink-0 text-zinc-400" />
+                    )}
+                    {rule.label}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
       </div>
+      <div>
+        <label className="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+          Confirm password
+        </label>
+        <div className="relative">
+          <input
+            type={showConfirm ? "text" : "password"}
+            required
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="Re-enter your password"
+            className={`w-full rounded-lg border bg-zinc-50 px-3.5 py-2.5 pr-10 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500 ${
+              showMismatch
+                ? "border-red-500/60 focus:border-red-500"
+                : passwordsMatch
+                  ? "border-emerald-500/60 focus:border-emerald-500"
+                  : "border-zinc-200 focus:border-emerald-500 dark:border-white/10"
+            }`}
+          />
+          <button
+            type="button"
+            onClick={() => setShowConfirm((v) => !v)}
+            aria-label={showConfirm ? "Hide password" : "Show password"}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+          >
+            {showConfirm ? (
+              <EyeOff className="h-4 w-4" />
+            ) : (
+              <Eye className="h-4 w-4" />
+            )}
+          </button>
+        </div>
+        {showMismatch && (
+          <p className="mt-1 text-[11px] text-red-600 dark:text-red-400">
+            Passwords do not match.
+          </p>
+        )}
+        {passwordsMatch && (
+          <p className="mt-1 flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+            <Check className="h-3 w-3" />
+            Passwords match
+          </p>
+        )}
+      </div>
+
+      <label className="flex cursor-pointer items-start gap-2.5 pt-1 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+        <input
+          type="checkbox"
+          required
+          checked={acceptedTerms}
+          onChange={(e) => setAcceptedTerms(e.target.checked)}
+          className="mt-0.5 h-4 w-4 shrink-0 rounded accent-emerald-500"
+        />
+        <span>
+          I agree to the{" "}
+          <Link
+            href="/terms"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+          >
+            Terms of Service
+          </Link>{" "}
+          and{" "}
+          <Link
+            href="/privacy"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+          >
+            Privacy Policy
+          </Link>
+          .
+        </span>
+      </label>
+
+      {needsTurnstile && (
+        <TurnstileWidget
+          siteKey={turnstileSiteKey}
+          onToken={setTurnstileToken}
+          resetKey={turnstileResetKey}
+        />
+      )}
+
       <button
         type="submit"
-        disabled={loading || googleLoading}
-        className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-60"
+        disabled={
+          loading ||
+          googleLoading ||
+          !acceptedTerms ||
+          (needsTurnstile && !turnstileToken)
+        }
+        className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-50"
       >
         {loading ? (
           <Loader2 className="h-4 w-4 animate-spin" />
@@ -311,7 +540,10 @@ export function SignupForm({ googleEnabled }: { googleEnabled: boolean }) {
       </button>
       <p className="pt-2 text-center text-xs text-zinc-600 dark:text-zinc-400">
         Already have an account?{" "}
-        <Link href="/login" className="text-emerald-600 hover:underline dark:text-emerald-400">
+        <Link
+          href="/login"
+          className="text-emerald-600 hover:underline dark:text-emerald-400"
+        >
           Sign in
         </Link>
       </p>
