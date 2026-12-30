@@ -177,7 +177,7 @@ export function DashboardSidebar({
       )}
 
       {/* Desktop fixed sidebar */}
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-zinc-200 dark:lg:border-white/10">
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-20 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-zinc-200 dark:lg:border-white/10">
         {content}
       </aside>
     </>
