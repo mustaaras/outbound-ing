@@ -66,7 +66,8 @@ export async function POST(req: Request) {
 
     const body = await req.json();
     const provider = (
-      ["gmail", "outlook", "zoho", "fastmail", "custom"].includes(body?.provider)
+      typeof body?.provider === "string" &&
+      Object.prototype.hasOwnProperty.call(MAILBOX_PRESETS, body.provider)
         ? body.provider
         : "gmail"
     ) as MailboxProvider;

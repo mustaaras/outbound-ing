@@ -2,69 +2,118 @@ import nodemailer from "nodemailer";
 import { db } from "@/lib/db";
 import { safeDecrypt } from "@/lib/crypto";
 
-export type MailboxProvider = "gmail" | "outlook" | "zoho" | "fastmail" | "custom";
+export type MailboxProvider =
+  | "gmail"
+  | "spacemail"
+  | "privateemail"
+  | "zoho"
+  | "fastmail"
+  | "custom"
+  | "outlook";
 
 export interface MailboxPreset {
   id: MailboxProvider;
   label: string;
+  shortLabel: string;
+  passwordLabel: string;
   smtpHost: string;
   smtpPort: number;
   smtpSecure: boolean;
   imapHost: string;
   imapPort: number;
   tip: string;
+  helpUrl?: string;
+  helpLinkText?: string;
+  hidden?: boolean;
 }
 
 export const MAILBOX_PRESETS: Record<MailboxProvider, MailboxPreset> = {
   gmail: {
     id: "gmail",
     label: "Gmail / Google Workspace",
+    shortLabel: "Gmail",
+    passwordLabel: "16-char Google App Password",
     smtpHost: "smtp.gmail.com",
     smtpPort: 587,
     smtpSecure: false,
     imapHost: "imap.gmail.com",
     imapPort: 993,
-    tip: "Enable 2-Step Verification and generate a 16-character Google App Password.",
+    tip: "Enable 2-Step Verification and generate a 16-character Google App Password (no spaces needed).",
+    helpUrl: "https://myaccount.google.com/apppasswords",
+    helpLinkText: "Generate Google App Password ↗",
   },
-  outlook: {
-    id: "outlook",
-    label: "Outlook / Microsoft 365",
-    smtpHost: "smtp.office365.com",
-    smtpPort: 587,
-    smtpSecure: false,
-    imapHost: "outlook.office365.com",
+  spacemail: {
+    id: "spacemail",
+    label: "Spacemail (Spaceship)",
+    shortLabel: "Spacemail",
+    passwordLabel: "Spacemail Mailbox Password",
+    smtpHost: "mail.spacemail.com",
+    smtpPort: 465,
+    smtpSecure: true,
+    imapHost: "mail.spacemail.com",
     imapPort: 993,
-    tip: "Enable SMTP AUTH in Microsoft 365 and use an App Password if MFA is enabled.",
+    tip: "Spaceship Spacemail works out of the box — enter your Spacemail mailbox password (not your Spaceship login).",
+  },
+  privateemail: {
+    id: "privateemail",
+    label: "Namecheap Private Email",
+    shortLabel: "Namecheap",
+    passwordLabel: "Mailbox Password",
+    smtpHost: "mail.privateemail.com",
+    smtpPort: 465,
+    smtpSecure: true,
+    imapHost: "mail.privateemail.com",
+    imapPort: 993,
+    tip: "Namecheap Private Email works out of the box — use your full email address and mailbox password.",
   },
   zoho: {
     id: "zoho",
     label: "Zoho Mail",
+    shortLabel: "Zoho",
+    passwordLabel: "Zoho App-Specific Password",
     smtpHost: "smtp.zoho.com",
     smtpPort: 465,
     smtpSecure: true,
     imapHost: "imap.zoho.com",
     imapPort: 993,
-    tip: "Enable IMAP Access in Zoho Mail settings and use an App-Specific Password.",
+    tip: "Enable IMAP Access in Zoho Mail settings and paste an App-Specific Password.",
   },
   fastmail: {
     id: "fastmail",
     label: "Fastmail",
+    shortLabel: "Fastmail",
+    passwordLabel: "Fastmail App Password",
     smtpHost: "smtp.fastmail.com",
     smtpPort: 465,
     smtpSecure: true,
     imapHost: "imap.fastmail.com",
     imapPort: 993,
-    tip: "Create an App Password under Settings → Privacy & Security → Integrations.",
+    tip: "Create an App Password in Fastmail under Settings → Privacy & Security → Integrations.",
   },
   custom: {
     id: "custom",
     label: "Custom SMTP / IMAP",
+    shortLabel: "Custom",
+    passwordLabel: "SMTP / App Password",
     smtpHost: "",
     smtpPort: 587,
     smtpSecure: false,
     imapHost: "",
     imapPort: 993,
-    tip: "Enter your mail provider's SMTP & IMAP host, port, and password.",
+    tip: "Works with MXroute, Migadu, Purelymail, cPanel, or Microsoft 365 business (SMTP AUTH). Personal @hotmail.com / @outlook.com accounts block SMTP passwords.",
+  },
+  outlook: {
+    id: "outlook",
+    label: "Outlook / Microsoft 365",
+    shortLabel: "Outlook",
+    passwordLabel: "App Password",
+    smtpHost: "smtp.office365.com",
+    smtpPort: 587,
+    smtpSecure: false,
+    imapHost: "outlook.office365.com",
+    imapPort: 993,
+    tip: "Requires Microsoft 365 business with SMTP AUTH enabled. Personal @hotmail.com / @outlook.com accounts block password login.",
+    hidden: true,
   },
 };
 

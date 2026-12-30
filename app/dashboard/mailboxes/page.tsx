@@ -12,6 +12,9 @@ import {
   ShieldCheck,
   X,
   Power,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
 } from "lucide-react";
 
 interface MailboxItem {
@@ -38,12 +41,17 @@ interface MailboxItem {
 interface Preset {
   id: string;
   label: string;
+  shortLabel?: string;
+  passwordLabel?: string;
   smtpHost: string;
   smtpPort: number;
   smtpSecure: boolean;
   imapHost: string;
   imapPort: number;
   tip: string;
+  helpUrl?: string;
+  helpLinkText?: string;
+  hidden?: boolean;
 }
 
 export default function MailboxesPage() {
@@ -70,6 +78,7 @@ export default function MailboxesPage() {
   const [imapPort, setImapPort] = useState(993);
   const [imapEnabled, setImapEnabled] = useState(true);
   const [dailyCap, setDailyCap] = useState(40);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testingForm, setTestingForm] = useState(false);
   const [formTestResult, setFormTestResult] = useState<string | null>(null);
@@ -82,7 +91,10 @@ export default function MailboxesPage() {
       setMailboxes(data.mailboxes || []);
       setPresets(data.presets || {});
       if (data.plan?.maxMailboxes) setMaxMailboxes(data.plan.maxMailboxes);
-      if (data.plan?.dailySendCap) setPlanDailyCap(data.plan.dailySendCap);
+      if (data.plan?.dailySendCap) {
+        setPlanDailyCap(data.plan.dailySendCap);
+        setDailyCap((prev) => Math.min(prev, data.plan.dailySendCap));
+      }
     } catch (e: unknown) {
       setNotice({ type: "err", text: e instanceof Error ? e.message : "Load failed" });
     } finally {
@@ -104,6 +116,7 @@ export default function MailboxesPage() {
     setImapHost(p.imapHost);
     setImapPort(p.imapPort);
     setImapEnabled(Boolean(p.imapHost));
+    setShowAdvanced(id === "custom");
     setFormTestResult(null);
   }
 
@@ -301,7 +314,7 @@ export default function MailboxesPage() {
             No mailboxes connected yet
           </p>
           <p className="mt-1 text-xs text-zinc-500">
-            Connect Gmail/Workspace, Outlook, Zoho, Fastmail, or any custom SMTP/IMAP server.
+            Connect Gmail/Workspace, Spacemail, Namecheap Private Email, Zoho, Fastmail, or custom SMTP/IMAP.
           </p>
         </div>
       ) : (
@@ -414,26 +427,39 @@ export default function MailboxesPage() {
             </div>
 
             <div className="mt-4 flex flex-wrap gap-1.5">
-              {Object.values(presets).map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => applyPreset(p.id)}
-                  className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
-                    provider === p.id
-                      ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                      : "border-zinc-200 text-zinc-600 hover:text-zinc-900 dark:border-white/10 dark:text-zinc-400 dark:hover:text-white"
-                  }`}
-                >
-                  {p.label.split(" / ")[0]}
-                </button>
-              ))}
+              {Object.values(presets)
+                .filter((p) => !p.hidden)
+                .map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => applyPreset(p.id)}
+                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
+                      provider === p.id
+                        ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        : "border-zinc-200 text-zinc-600 hover:text-zinc-900 dark:border-white/10 dark:text-zinc-400 dark:hover:text-white"
+                    }`}
+                  >
+                    {p.shortLabel || p.label.split(" / ")[0]}
+                  </button>
+                ))}
             </div>
 
             {currentPreset?.tip && (
-              <p className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300">
-                {currentPreset.tip}
-              </p>
+              <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300">
+                <p>{currentPreset.tip}</p>
+                {currentPreset.helpUrl && (
+                  <a
+                    href={currentPreset.helpUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1.5 inline-flex items-center gap-1 font-semibold text-emerald-700 underline hover:text-emerald-900 dark:text-emerald-200 dark:hover:text-white"
+                  >
+                    {currentPreset.helpLinkText || "Open setup guide"}
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </div>
             )}
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -459,16 +485,9 @@ export default function MailboxesPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">SMTP User (optional if same)</label>
-                <input
-                  value={smtpUser}
-                  onChange={(e) => setSmtpUser(e.target.value)}
-                  placeholder={fromAddress || "username"}
-                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">App Password / SMTP Pass</label>
+                <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                  {currentPreset?.passwordLabel || "App Password / SMTP Pass"}
+                </label>
                 <input
                   type="password"
                   required
@@ -479,57 +498,110 @@ export default function MailboxesPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">SMTP Host</label>
-                <input
-                  required
-                  value={smtpHost}
-                  onChange={(e) => setSmtpHost(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">Port</label>
-                  <input
-                    type="number"
-                    required
-                    value={smtpPort}
-                    onChange={(e) => setSmtpPort(Number(e.target.value))}
-                    className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">Daily Cap</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={planDailyCap}
-                    value={dailyCap}
-                    onChange={(e) => setDailyCap(Number(e.target.value))}
-                    className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">IMAP Host (for replies/bounces)</label>
-                <input
-                  value={imapHost}
-                  onChange={(e) => setImapHost(e.target.value)}
-                  placeholder="imap.gmail.com"
-                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
-                />
-              </div>
-              <div className="flex items-end pb-2">
-                <label className="inline-flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300">
-                  <input
-                    type="checkbox"
-                    checked={imapEnabled}
-                    onChange={(e) => setImapEnabled(e.target.checked)}
-                    className="accent-emerald-500"
-                  />
-                  Enable read-only IMAP sync
+                <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                  Daily Send Limit (max {planDailyCap})
                 </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={planDailyCap}
+                  value={dailyCap}
+                  onChange={(e) => setDailyCap(Number(e.target.value))}
+                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
+                />
               </div>
+            </div>
+
+            <div className="mt-4">
+              <button
+                type="button"
+                onClick={() => setShowAdvanced((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+              >
+                {showAdvanced ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+                {provider === "custom"
+                  ? "SMTP / IMAP server settings"
+                  : "Advanced SMTP / IMAP settings (auto-filled)"}
+              </button>
+
+              {showAdvanced && (
+                <div className="mt-3 grid gap-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 sm:grid-cols-2 dark:border-white/10 dark:bg-white/[0.02]">
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                      SMTP Username (optional if same as email)
+                    </label>
+                    <input
+                      value={smtpUser}
+                      onChange={(e) => setSmtpUser(e.target.value)}
+                      placeholder={fromAddress || "username"}
+                      className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">SMTP Host</label>
+                    <input
+                      required
+                      value={smtpHost}
+                      onChange={(e) => setSmtpHost(e.target.value)}
+                      placeholder="smtp.example.com"
+                      className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">Port</label>
+                      <input
+                        type="number"
+                        required
+                        value={smtpPort}
+                        onChange={(e) => {
+                          const p = Number(e.target.value);
+                          setSmtpPort(p);
+                          setSmtpSecure(p === 465);
+                        }}
+                        className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
+                      />
+                    </div>
+                    <div className="flex items-end pb-2">
+                      <label className="inline-flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300">
+                        <input
+                          type="checkbox"
+                          checked={smtpSecure}
+                          onChange={(e) => setSmtpSecure(e.target.checked)}
+                          className="accent-emerald-500"
+                        />
+                        SSL/TLS
+                      </label>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                      IMAP Host (for replies/bounces)
+                    </label>
+                    <input
+                      value={imapHost}
+                      onChange={(e) => setImapHost(e.target.value)}
+                      placeholder="imap.example.com"
+                      className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
+                    />
+                  </div>
+                  <div className="flex items-end pb-2">
+                    <label className="inline-flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300">
+                      <input
+                        type="checkbox"
+                        checked={imapEnabled}
+                        onChange={(e) => setImapEnabled(e.target.checked)}
+                        className="accent-emerald-500"
+                      />
+                      Enable read-only IMAP sync
+                    </label>
+                  </div>
+                </div>
+              )}
             </div>
 
             {formTestResult && (

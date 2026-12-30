@@ -41,7 +41,8 @@ export async function POST(req: Request) {
       imapEnabled = existing.imapEnabled;
     } else {
       const provider = (
-        ["gmail", "outlook", "zoho", "fastmail", "custom"].includes(body?.provider)
+        typeof body?.provider === "string" &&
+        Object.prototype.hasOwnProperty.call(MAILBOX_PRESETS, body.provider)
           ? body.provider
           : "gmail"
       ) as MailboxProvider;

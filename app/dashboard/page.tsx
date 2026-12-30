@@ -347,7 +347,7 @@ function CampaignsInner() {
                 Connect a sending mailbox to start delivering emails
               </p>
               <p className="text-xs text-amber-800/80 dark:text-amber-200/75">
-                Discovery & drafts work right away, and sending begins as soon as you add Gmail, Workspace, Outlook, Zoho, or custom SMTP.
+                Discovery & drafts work right away, and sending begins as soon as you add Gmail, Google Workspace, Spacemail, Namecheap, Zoho, Fastmail, or custom SMTP.
               </p>
             </div>
           </div>
