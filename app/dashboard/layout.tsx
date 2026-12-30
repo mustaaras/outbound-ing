@@ -6,6 +6,7 @@ import {
   getEffectiveDailyCapForUser,
 } from "@/lib/outbound/processor";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
+import { DynamicBackground } from "@/components/dynamic-background";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,8 @@ export default async function DashboardLayout({
   );
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-[#0b0b0e]">
+    <div className="relative isolate min-h-screen bg-zinc-50 dark:bg-[#0b0b0e]">
+      <DynamicBackground variant="subtle" />
       <DashboardSidebar
         userEmail={user.email}
         planName={user.plan.name}
@@ -41,7 +43,7 @@ export default async function DashboardLayout({
         sentToday={sentToday}
         dailyCap={dailyCap}
       />
-      <main className="lg:pl-64">
+      <main className="relative z-10 lg:pl-64">
         <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
           {children}
         </div>

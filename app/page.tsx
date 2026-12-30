@@ -12,10 +12,10 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
-  Zap,
 } from "lucide-react";
 import { auth } from "@/auth";
 import { BrandLogo } from "@/components/brand-logo";
+import { DynamicBackground } from "@/components/dynamic-background";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { PLANS } from "@/lib/plans";
 
@@ -71,7 +71,8 @@ export default async function LandingPage() {
   const planList = Object.values(PLANS);
 
   return (
-    <div className="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-[#09090b] dark:text-zinc-100">
+    <div className="relative isolate min-h-screen overflow-x-clip bg-zinc-50 text-zinc-900 dark:bg-[#09090b] dark:text-zinc-100">
+      <DynamicBackground variant="hero" />
       {/* Header */}
       <header className="sticky top-0 z-40 border-b border-zinc-200 bg-white/85 backdrop-blur dark:border-white/10 dark:bg-[#09090b]/85">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
@@ -121,23 +122,18 @@ export default async function LandingPage() {
       </header>
 
       {/* Hero */}
-      <section className="relative overflow-hidden border-b border-zinc-200 py-20 sm:py-28 dark:border-white/10">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(16,185,129,0.14),transparent_55%)] dark:bg-[radial-gradient(circle_at_50%_0%,rgba(16,185,129,0.16),transparent_55%)]" />
+      <section className="relative z-10 overflow-hidden border-b border-zinc-200 py-20 sm:py-28 dark:border-white/10">
         <div className="relative mx-auto max-w-4xl px-4 text-center sm:px-6">
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-            <Zap className="h-3.5 w-3.5" />
-            Built for domain investors & brokers
-          </div>
           <h1 className="text-4xl font-bold tracking-tight text-zinc-900 sm:text-6xl dark:text-white">
             Turn your domain portfolio into direct end-user sales on{" "}
             <span className="bg-gradient-to-r from-emerald-500 to-teal-500 bg-clip-text text-transparent dark:from-emerald-400 dark:to-teal-300">
               autopilot
             </span>
           </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-lg text-zinc-600 dark:text-zinc-400">
+          <p className="mx-auto mt-6 max-w-2xl text-lg text-zinc-700 dark:text-zinc-200">
             Bulk upload your domains or sync straight from{" "}
-            <strong className="text-zinc-900 dark:text-zinc-200">Afternic</strong> and{" "}
-            <strong className="text-zinc-900 dark:text-zinc-200">Spaceship SellerHub</strong>. Our
+            <strong className="text-zinc-900 dark:text-white">Afternic</strong> and{" "}
+            <strong className="text-zinc-900 dark:text-white">Spaceship SellerHub</strong>. Our
             autonomous engine finds qualified buyers, verifies their email, and
             sends human-sounding outreach from your own mailbox.
           </p>
@@ -160,12 +156,12 @@ export default async function LandingPage() {
             </Link>
             <a
               href="#pipeline"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-6 py-3.5 text-sm font-medium text-zinc-800 transition hover:bg-zinc-100 sm:w-auto dark:border-white/15 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-6 py-3.5 text-sm font-medium text-zinc-800 backdrop-blur-md transition hover:bg-zinc-100 sm:w-auto dark:border-white/15 dark:bg-zinc-950/70 dark:text-zinc-100 dark:hover:bg-zinc-900/85"
             >
               See how the engine works
             </a>
           </div>
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-zinc-500">
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-zinc-600 dark:text-zinc-300">
             <span className="inline-flex items-center gap-1.5">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-500 dark:text-emerald-400" />
               AES-256-GCM encrypted credentials
@@ -183,12 +179,12 @@ export default async function LandingPage() {
       </section>
 
       {/* Pipeline */}
-      <section id="pipeline" className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
+      <section id="pipeline" className="relative z-10 mx-auto max-w-6xl px-4 py-20 sm:px-6">
         <div className="mb-12 text-center">
           <h2 className="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">
             Five-stage autonomous outbound pipeline
           </h2>
-          <p className="mt-3 text-zinc-600 dark:text-zinc-400">
+          <p className="mt-3 text-zinc-600 dark:text-zinc-300">
             Set your domains once. Let the worker handle discovery, verification,
             pacing, follow-ups, and reply detection.
           </p>
@@ -199,7 +195,7 @@ export default async function LandingPage() {
             return (
               <div
                 key={item.step}
-                className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-white/[0.03] dark:shadow-none"
+                className="rounded-2xl border border-zinc-200 bg-white/92 p-5 shadow-xs backdrop-blur-lg dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none"
               >
                 <div className="mb-4 flex items-center justify-between">
                   <span className="rounded-lg bg-emerald-500/10 p-2 text-emerald-600 dark:text-emerald-400">
@@ -220,7 +216,7 @@ export default async function LandingPage() {
           })}
         </div>
 
-        <div className="mt-10 rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-white/10 dark:bg-white/[0.02] dark:shadow-none">
+        <div className="mt-10 rounded-2xl border border-zinc-200 bg-white/92 p-6 shadow-xs backdrop-blur-lg dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
           <p className="mb-4 text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
             8 live buyer discovery scopes
           </p>
@@ -240,10 +236,10 @@ export default async function LandingPage() {
       {/* Integrations */}
       <section
         id="integrations"
-        className="border-y border-zinc-200 bg-zinc-100/70 py-20 dark:border-white/10 dark:bg-white/[0.02]"
+        className="relative z-10 border-y border-zinc-200 bg-zinc-100/55 py-20 backdrop-blur-[2px] dark:border-white/10 dark:bg-white/[0.015]"
       >
         <div className="mx-auto grid max-w-6xl gap-6 px-4 sm:px-6 md:grid-cols-3">
-          <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-white/10 dark:bg-[#0f0f13] dark:shadow-none">
+          <div className="rounded-2xl border border-zinc-200 bg-white/92 p-6 shadow-xs backdrop-blur-lg dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
             <Globe className="h-7 w-7 text-emerald-500 dark:text-emerald-400" />
             <h3 className="mt-4 text-lg font-semibold text-zinc-900 dark:text-white">
               Spaceship SellerHub API
@@ -254,7 +250,7 @@ export default async function LandingPage() {
               auto-pause instantly.
             </p>
           </div>
-          <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-white/10 dark:bg-[#0f0f13] dark:shadow-none">
+          <div className="rounded-2xl border border-zinc-200 bg-white/92 p-6 shadow-xs backdrop-blur-lg dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
             <RefreshCw className="h-7 w-7 text-amber-500 dark:text-amber-400" />
             <h3 className="mt-4 text-lg font-semibold text-zinc-900 dark:text-white">
               Afternic v3 Portfolio Sync
@@ -265,7 +261,7 @@ export default async function LandingPage() {
               CSV/TXT upload.
             </p>
           </div>
-          <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-white/10 dark:bg-[#0f0f13] dark:shadow-none">
+          <div className="rounded-2xl border border-zinc-200 bg-white/92 p-6 shadow-xs backdrop-blur-lg dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
             <Lock className="h-7 w-7 text-teal-600 dark:text-teal-400" />
             <h3 className="mt-4 text-lg font-semibold text-zinc-900 dark:text-white">
               Your Own Mailboxes
@@ -280,12 +276,12 @@ export default async function LandingPage() {
       </section>
 
       {/* Pricing */}
-      <section id="pricing" className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
+      <section id="pricing" className="relative z-10 mx-auto max-w-6xl px-4 py-20 sm:px-6">
         <div className="mb-12 text-center">
           <h2 className="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">
             Simple, flat pricing
           </h2>
-          <p className="mt-3 text-zinc-600 dark:text-zinc-400">
+          <p className="mt-3 text-zinc-600 dark:text-zinc-300">
             Zero sales commissions. Keep 100% of every domain deal you close.
           </p>
         </div>
@@ -295,10 +291,10 @@ export default async function LandingPage() {
             return (
               <div
                 key={plan.id}
-                className={`flex flex-col rounded-2xl border p-7 ${
+                className={`flex flex-col rounded-2xl border p-7 backdrop-blur-lg ${
                   featured
-                    ? "border-emerald-500/50 bg-emerald-500/[0.06]"
-                    : "border-zinc-200 bg-white shadow-xs dark:border-white/10 dark:bg-white/[0.03] dark:shadow-none"
+                    ? "border-emerald-500/50 bg-emerald-50/92 dark:bg-emerald-950/70"
+                    : "border-zinc-200 bg-white/92 shadow-xs dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none"
                 }`}
               >
                 <div className="flex items-center justify-between">
@@ -347,7 +343,7 @@ export default async function LandingPage() {
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-zinc-200 py-10 dark:border-white/10">
+      <footer className="relative z-10 border-t border-zinc-200 py-10 dark:border-white/10">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-xs text-zinc-500 sm:flex-row sm:px-6">
           <BrandLogo size="sm" />
           <p>© {new Date().getFullYear()} outbound.ing — Autonomous Domain Outbound</p>

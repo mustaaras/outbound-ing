@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Loader2, CheckCircle2, ArrowRight } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
+import { DynamicBackground } from "@/components/dynamic-background";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 function ResetFormInner() {
@@ -117,11 +118,12 @@ function ResetFormInner() {
 
 export default function ResetPasswordPage() {
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center bg-zinc-50 px-4 py-12 dark:bg-[#09090b]">
-      <div className="absolute right-4 top-4">
+    <div className="relative isolate flex min-h-screen flex-col items-center justify-center overflow-hidden bg-zinc-50 px-4 py-12 dark:bg-[#09090b]">
+      <DynamicBackground variant="hero" />
+      <div className="absolute right-4 top-4 z-20">
         <ThemeToggle />
       </div>
-      <div className="w-full max-w-md">
+      <div className="relative z-10 w-full max-w-md">
         <div className="flex flex-col items-center text-center">
           <Link href="/">
             <BrandLogo size="lg" />
@@ -129,7 +131,7 @@ export default function ResetPasswordPage() {
           <h1 className="mt-6 text-2xl font-bold text-zinc-900 dark:text-white">
             Set a new password
           </h1>
-          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">
             Choose a strong password for your account.
           </p>
         </div>
