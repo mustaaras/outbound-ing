@@ -44,7 +44,7 @@ export function DashboardSidebar({
   dailyCap: number;
 }) {
   const pathname = usePathname();
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
   const [open, setOpen] = useState(false);
 
   const pct = dailyCap > 0 ? Math.min(100, Math.round((sentToday / dailyCap) * 100)) : 0;
@@ -116,9 +116,9 @@ export function DashboardSidebar({
               className={cn(
                 "mt-0.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
                 planId === "pro"
-                  ? "bg-amber-500/15 text-amber-500"
+                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
                   : planId === "starter"
-                    ? "bg-emerald-500/15 text-emerald-500"
+                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
                     : "bg-zinc-200 text-zinc-600 dark:bg-white/10 dark:text-zinc-300"
               )}
             >
@@ -127,7 +127,7 @@ export function DashboardSidebar({
           </div>
           <button
             type="button"
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
             className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-white/5 dark:hover:text-white"
             title="Toggle theme"
           >

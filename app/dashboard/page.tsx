@@ -94,20 +94,20 @@ interface SystemSnapshot {
 
 function statusBadge(status: string) {
   const styles: Record<string, string> = {
-    running: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-    completed: "bg-sky-500/15 text-sky-400 border-sky-500/30",
-    paused: "bg-amber-500/15 text-amber-400 border-amber-500/30",
-    sent: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-    followed_up: "bg-teal-500/15 text-teal-400 border-teal-500/30",
-    replied: "bg-indigo-500/15 text-indigo-400 border-indigo-500/30",
-    queued: "bg-sky-500/15 text-sky-400 border-sky-500/30",
-    draft_ready: "bg-amber-500/15 text-amber-400 border-amber-500/30",
-    pending: "bg-zinc-500/15 text-zinc-400 border-zinc-500/30",
-    enriching: "bg-violet-500/15 text-violet-400 border-violet-500/30",
-    sending: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-    bounced: "bg-red-500/15 text-red-400 border-red-500/30",
-    failed: "bg-red-500/15 text-red-400 border-red-500/30",
-    skipped: "bg-zinc-500/15 text-zinc-500 border-zinc-500/20",
+    running: "bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-400",
+    completed: "bg-sky-500/15 text-sky-700 border-sky-500/30 dark:text-sky-400",
+    paused: "bg-amber-500/15 text-amber-700 border-amber-500/30 dark:text-amber-400",
+    sent: "bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-400",
+    followed_up: "bg-teal-500/15 text-teal-700 border-teal-500/30 dark:text-teal-400",
+    replied: "bg-indigo-500/15 text-indigo-700 border-indigo-500/30 dark:text-indigo-400",
+    queued: "bg-sky-500/15 text-sky-700 border-sky-500/30 dark:text-sky-400",
+    draft_ready: "bg-amber-500/15 text-amber-700 border-amber-500/30 dark:text-amber-400",
+    pending: "bg-zinc-500/15 text-zinc-600 border-zinc-500/30 dark:text-zinc-400",
+    enriching: "bg-violet-500/15 text-violet-700 border-violet-500/30 dark:text-violet-400",
+    sending: "bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-300",
+    bounced: "bg-red-500/15 text-red-700 border-red-500/30 dark:text-red-400",
+    failed: "bg-red-500/15 text-red-700 border-red-500/30 dark:text-red-400",
+    skipped: "bg-zinc-500/15 text-zinc-600 border-zinc-500/20 dark:text-zinc-400",
   };
   return (
     <span
@@ -323,7 +323,7 @@ function CampaignsInner() {
             {system?.worker.running ? "Worker Live" : "Worker Idle"}
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300">
-            <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+            <Sparkles className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400" />
             {system?.llm ? `${system.llm.provider}` : "Template mode"}
           </span>
           <button
@@ -339,14 +339,14 @@ function CampaignsInner() {
 
       {/* Missing mailbox banner */}
       {!loading && activeMailboxes === 0 && (
-        <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 sm:flex-row sm:items-center">
+        <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center dark:border-amber-500/30 dark:bg-amber-500/10">
           <div className="flex items-start gap-3">
-            <Mail className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+            <Mail className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
             <div>
-              <p className="text-sm font-medium text-amber-300">
+              <p className="text-sm font-medium text-amber-900 dark:text-amber-300">
                 Connect a sending mailbox to start delivering emails
               </p>
-              <p className="text-xs text-amber-200/70">
+              <p className="text-xs text-amber-800/80 dark:text-amber-200/75">
                 Discovery & drafts work right away, and sending begins as soon as you add Gmail, Workspace, Outlook, Zoho, or custom SMTP.
               </p>
             </div>
@@ -361,7 +361,7 @@ function CampaignsInner() {
       )}
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+        <div className="flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-400">
           <AlertCircle className="h-4 w-4 shrink-0" />
           {error}
         </div>
@@ -552,23 +552,23 @@ function CampaignsInner() {
                     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
                       <span>{camp.totalJobs} prospects</span>
                       {camp.draftReadyCount > 0 && (
-                        <span className="font-medium text-amber-400">
+                        <span className="font-medium text-amber-700 dark:text-amber-400">
                           {camp.draftReadyCount} drafts ready
                         </span>
                       )}
                       {camp.queuedCount > 0 && (
-                        <span className="text-sky-400">{camp.queuedCount} queued</span>
+                        <span className="text-sky-700 dark:text-sky-400">{camp.queuedCount} queued</span>
                       )}
-                      <span className="text-emerald-400">
+                      <span className="text-emerald-700 dark:text-emerald-400">
                         {camp.sentCount + camp.followedUpCount} sent
                       </span>
                       {camp.repliedCount > 0 && (
-                        <span className="font-medium text-indigo-400">
+                        <span className="font-medium text-indigo-700 dark:text-indigo-400">
                           {camp.repliedCount} replied
                         </span>
                       )}
                       {camp.bouncedCount > 0 && (
-                        <span className="text-red-400">{camp.bouncedCount} bounced</span>
+                        <span className="text-red-700 dark:text-red-400">{camp.bouncedCount} bounced</span>
                       )}
                     </div>
                   </div>
@@ -727,7 +727,7 @@ function CampaignsInner() {
                                     <button
                                       type="button"
                                       onClick={() => openEditModal(job)}
-                                      className="rounded px-2 py-1 text-[11px] font-medium text-amber-400 hover:bg-amber-500/10"
+                                      className="rounded px-2 py-1 text-[11px] font-medium text-amber-700 hover:bg-amber-500/10 dark:text-amber-400"
                                     >
                                       Review
                                     </button>
@@ -785,44 +785,44 @@ function CampaignsInner() {
 
       {/* Draft Review Modal */}
       {editingJob && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-xl rounded-2xl border border-white/10 bg-[#0f0f13] p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-xl rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl dark:border-white/10 dark:bg-[#0f0f13]">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-white">
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-white">
                 Review Draft — {editingJob.domainName}
               </h3>
               <button
                 type="button"
                 onClick={() => setEditingJob(null)}
-                className="rounded-lg p-1 text-zinc-400 hover:bg-white/10"
+                className="rounded-lg p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
             <div className="mt-4 space-y-3">
               <div>
-                <label className="mb-1 block text-xs text-zinc-400">Recipient</label>
+                <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">Recipient</label>
                 <input
                   value={editEmail}
                   onChange={(e) => setEditEmail(e.target.value)}
-                  className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-zinc-400">Subject</label>
+                <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">Subject</label>
                 <input
                   value={editSubject}
                   onChange={(e) => setEditSubject(e.target.value)}
-                  className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-zinc-400">Body</label>
+                <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">Body</label>
                 <textarea
                   rows={8}
                   value={editBody}
                   onChange={(e) => setEditBody(e.target.value)}
-                  className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
                 />
               </div>
             </div>
@@ -833,7 +833,7 @@ function CampaignsInner() {
                   await patchCampaign({ jobId: editingJob.id, action: "skip_job" });
                   setEditingJob(null);
                 }}
-                className="rounded-lg border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/5"
+                className="rounded-lg border border-zinc-200 px-4 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/5"
               >
                 Skip
               </button>

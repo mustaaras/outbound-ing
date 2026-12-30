@@ -281,8 +281,8 @@ export default function MailboxesPage() {
         <div
           className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
             notice.type === "ok"
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-              : "border-red-500/30 bg-red-500/10 text-red-400"
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+              : "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400"
           }`}
         >
           {notice.type === "ok" ? <CheckCircle2 className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
@@ -322,8 +322,8 @@ export default function MailboxesPage() {
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase ${
                           mb.isActive
-                            ? "bg-emerald-500/15 text-emerald-400"
-                            : "bg-zinc-500/15 text-zinc-400"
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                            : "bg-zinc-500/15 text-zinc-600 dark:text-zinc-400"
                         }`}
                       >
                         {mb.isActive ? "Active" : "Paused"}
@@ -383,7 +383,7 @@ export default function MailboxesPage() {
                 </div>
 
                 {mb.lastError && (
-                  <p className="mt-3 rounded-lg bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-400">
+                  <p className="mt-3 rounded-lg bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-700 dark:text-red-400">
                     {mb.lastError}
                   </p>
                 )}
@@ -395,19 +395,19 @@ export default function MailboxesPage() {
 
       {/* Connect Mailbox Modal */}
       {showAdd && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-xs">
           <form
             onSubmit={handleSave}
-            className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#0f0f13] p-6 shadow-2xl"
+            className="w-full max-w-lg rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl dark:border-white/10 dark:bg-[#0f0f13]"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-white">
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-white">
                 Connect SMTP / IMAP Mailbox
               </h3>
               <button
                 type="button"
                 onClick={() => setShowAdd(false)}
-                className="rounded-lg p-1 text-zinc-400 hover:bg-white/10"
+                className="rounded-lg p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -421,8 +421,8 @@ export default function MailboxesPage() {
                   onClick={() => applyPreset(p.id)}
                   className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
                     provider === p.id
-                      ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
-                      : "border-white/10 text-zinc-400 hover:text-white"
+                      ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                      : "border-zinc-200 text-zinc-600 hover:text-zinc-900 dark:border-white/10 dark:text-zinc-400 dark:hover:text-white"
                   }`}
                 >
                   {p.label.split(" / ")[0]}
@@ -431,96 +431,96 @@ export default function MailboxesPage() {
             </div>
 
             {currentPreset?.tip && (
-              <p className="mt-3 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+              <p className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300">
                 {currentPreset.tip}
               </p>
             )}
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs text-zinc-400">From Name</label>
+                <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">From Name</label>
                 <input
                   required
                   value={fromName}
                   onChange={(e) => setFromName(e.target.value)}
                   placeholder="Alex Rivera"
-                  className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-zinc-400">Email Address</label>
+                <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">Email Address</label>
                 <input
                   type="email"
                   required
                   value={fromAddress}
                   onChange={(e) => setFromAddress(e.target.value)}
                   placeholder="alex@yourdomain.com"
-                  className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-zinc-400">SMTP User (optional if same)</label>
+                <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">SMTP User (optional if same)</label>
                 <input
                   value={smtpUser}
                   onChange={(e) => setSmtpUser(e.target.value)}
                   placeholder={fromAddress || "username"}
-                  className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-zinc-400">App Password / SMTP Pass</label>
+                <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">App Password / SMTP Pass</label>
                 <input
                   type="password"
                   required
                   value={smtpPass}
                   onChange={(e) => setSmtpPass(e.target.value)}
                   placeholder="••••••••••••••••"
-                  className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-zinc-400">SMTP Host</label>
+                <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">SMTP Host</label>
                 <input
                   required
                   value={smtpHost}
                   onChange={(e) => setSmtpHost(e.target.value)}
-                  className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="mb-1 block text-xs text-zinc-400">Port</label>
+                  <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">Port</label>
                   <input
                     type="number"
                     required
                     value={smtpPort}
                     onChange={(e) => setSmtpPort(Number(e.target.value))}
-                    className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                    className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-zinc-400">Daily Cap</label>
+                  <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">Daily Cap</label>
                   <input
                     type="number"
                     min={1}
                     max={planDailyCap}
                     value={dailyCap}
                     onChange={(e) => setDailyCap(Number(e.target.value))}
-                    className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                    className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
                   />
                 </div>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-zinc-400">IMAP Host (for replies/bounces)</label>
+                <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">IMAP Host (for replies/bounces)</label>
                 <input
                   value={imapHost}
                   onChange={(e) => setImapHost(e.target.value)}
                   placeholder="imap.gmail.com"
-                  className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
                 />
               </div>
               <div className="flex items-end pb-2">
-                <label className="inline-flex items-center gap-2 text-xs text-zinc-300">
+                <label className="inline-flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300">
                   <input
                     type="checkbox"
                     checked={imapEnabled}
@@ -536,8 +536,8 @@ export default function MailboxesPage() {
               <p
                 className={`mt-3 rounded-lg px-3 py-2 text-xs ${
                   formTestResult.includes("Failed") || formTestResult.startsWith("Error")
-                    ? "bg-red-500/10 text-red-400"
-                    : "bg-emerald-500/10 text-emerald-400"
+                    ? "bg-red-500/10 text-red-700 dark:text-red-400"
+                    : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                 }`}
               >
                 {formTestResult}
@@ -549,7 +549,7 @@ export default function MailboxesPage() {
                 type="button"
                 onClick={handleTestForm}
                 disabled={testingForm || !smtpPass}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/10 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-white/15 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10"
               >
                 {testingForm && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Test Connection
@@ -558,7 +558,7 @@ export default function MailboxesPage() {
                 <button
                   type="button"
                   onClick={() => setShowAdd(false)}
-                  className="rounded-lg border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/5"
+                  className="rounded-lg border border-zinc-200 px-4 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/5"
                 >
                   Cancel
                 </button>

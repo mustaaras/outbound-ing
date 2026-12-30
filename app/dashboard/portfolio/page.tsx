@@ -174,7 +174,7 @@ export default function PortfolioPage() {
           {!syncAllowed ? (
             <Link
               href="/dashboard/billing"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs font-medium text-amber-500 hover:bg-amber-500/20 dark:text-amber-300"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20"
             >
               Unlock Afternic & Spaceship Sync ($5/mo)
             </Link>
@@ -235,8 +235,8 @@ export default function PortfolioPage() {
         <div
           className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
             notice.type === "ok"
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-              : "border-red-500/30 bg-red-500/10 text-red-400"
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+              : "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400"
           }`}
         >
           {notice.type === "ok" ? (
@@ -325,7 +325,7 @@ export default function PortfolioPage() {
                         {d.name}
                         {d.safetyBlocked && (
                           <span
-                            className="inline-flex items-center gap-1 rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-medium text-red-400"
+                            className="inline-flex items-center gap-1 rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-medium text-red-700 dark:text-red-400"
                             title={d.safetyReason || "Trademark guard"}
                           >
                             <ShieldAlert className="h-3 w-3" />
@@ -334,7 +334,7 @@ export default function PortfolioPage() {
                         )}
                       </div>
                     </td>
-                    <td className="px-4 py-3 font-medium text-emerald-500">
+                    <td className="px-4 py-3 font-medium text-emerald-600 dark:text-emerald-400">
                       {formatCurrency(d.askingPrice)}
                     </td>
                     <td className="px-4 py-3">
@@ -349,10 +349,10 @@ export default function PortfolioPage() {
                       <span
                         className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${
                           d.status === "active"
-                            ? "bg-emerald-500/15 text-emerald-400"
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
                             : d.status === "delisted"
-                              ? "bg-amber-500/15 text-amber-400"
-                              : "bg-zinc-500/15 text-zinc-400"
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                              : "bg-zinc-500/15 text-zinc-600 dark:text-zinc-400"
                         }`}
                       >
                         {d.status}
@@ -392,23 +392,23 @@ export default function PortfolioPage() {
 
       {/* Bulk Add Modal */}
       {showBulk && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#0f0f13] p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-lg rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl dark:border-white/10 dark:bg-[#0f0f13]">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-white">
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-white">
                 Bulk Add Domains
               </h3>
               <button
                 type="button"
                 onClick={() => setShowBulk(false)}
-                className="rounded-lg p-1 text-zinc-400 hover:bg-white/10"
+                className="rounded-lg p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <p className="mt-2 text-xs text-zinc-400">
+            <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">
               One domain per line. Optionally include asking price and expiry date:
-              <code className="ml-1 rounded bg-white/10 px-1 py-0.5 text-emerald-300">
+              <code className="ml-1 rounded bg-zinc-100 px-1 py-0.5 text-emerald-700 dark:bg-white/10 dark:text-emerald-300">
                 acme.com, 2500, 2027-06-01
               </code>
             </p>
@@ -423,7 +423,7 @@ export default function PortfolioPage() {
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-white/10"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-white/15 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10"
               >
                 <Upload className="h-3.5 w-3.5" />
                 Upload CSV / TXT
@@ -434,13 +434,13 @@ export default function PortfolioPage() {
               value={bulkText}
               onChange={(e) => setBulkText(e.target.value)}
               placeholder={"cloudpulse.com, 4900\nnextflow.io, 1800\nbrandspark.ai"}
-              className="mt-3 w-full rounded-lg border border-white/10 bg-white/5 p-3 font-mono text-xs text-white placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+              className="mt-3 w-full rounded-lg border border-zinc-200 bg-zinc-50 p-3 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
             />
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowBulk(false)}
-                className="rounded-lg border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/5"
+                className="rounded-lg border border-zinc-200 px-4 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/5"
               >
                 Cancel
               </button>

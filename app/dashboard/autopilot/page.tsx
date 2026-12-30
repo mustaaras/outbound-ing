@@ -159,15 +159,15 @@ export default function AutopilotPage() {
       </div>
 
       {!autopilotAllowed && (
-        <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 sm:flex-row sm:items-center">
+        <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center dark:border-amber-500/30 dark:bg-amber-500/10">
           <div className="flex items-start gap-3">
-            <Lock className="mt-0.5 h-5 w-5 text-amber-400" />
+            <Lock className="mt-0.5 h-5 w-5 text-amber-600 dark:text-amber-400" />
             <div>
-              <p className="text-sm font-medium text-amber-300">
+              <p className="text-sm font-medium text-amber-900 dark:text-amber-300">
                 Autopilot is available on Starter ($5/mo) & Pro ($12/mo) plans
               </p>
-              <p className="text-xs text-amber-200/70">
-                You can configure your defaults now and upgrade when you're ready for hands-free 24/7 campaigns.
+              <p className="text-xs text-amber-800/80 dark:text-amber-200/75">
+                You can configure your defaults now and upgrade when you&apos;re ready for hands-free 24/7 campaigns.
               </p>
             </div>
           </div>
@@ -193,8 +193,8 @@ export default function AutopilotPage() {
         <div
           className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
             notice.type === "ok"
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-              : "border-red-500/30 bg-red-500/10 text-red-400"
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+              : "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400"
           }`}
         >
           {notice.type === "ok" ? <CheckCircle2 className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
@@ -212,40 +212,40 @@ export default function AutopilotPage() {
         </div>
         <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/10 dark:bg-white/[0.03]">
           <p className="text-xs text-zinc-500">Already Processed</p>
-          <p className="mt-1 text-2xl font-bold text-emerald-500">
+          <p className="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">
             {summary?.processedCount ?? 0}
           </p>
         </div>
         <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/10 dark:bg-white/[0.03]">
           <p className="text-xs text-zinc-500">Guard Skipped</p>
-          <p className="mt-1 text-2xl font-bold text-amber-400">
+          <p className="mt-1 text-2xl font-bold text-amber-600 dark:text-amber-400">
             {summary?.skippedTrademarkCount ?? 0}
           </p>
         </div>
         <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/10 dark:bg-white/[0.03]">
           <p className="text-xs text-zinc-500">Remaining Queue</p>
-          <p className="mt-1 text-2xl font-bold text-sky-400">
+          <p className="mt-1 text-2xl font-bold text-sky-600 dark:text-sky-400">
             {summary?.remainingCount ?? 0}
           </p>
         </div>
       </div>
 
       {summary?.nextDomain && (
-        <div className="flex items-center justify-between rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] px-5 py-3.5 text-sm">
+        <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-3.5 text-sm dark:border-emerald-500/20 dark:bg-emerald-500/[0.06]">
           <div className="flex items-center gap-2.5">
-            <Bot className="h-5 w-5 text-emerald-400" />
-            <span className="text-zinc-300">
+            <Bot className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+            <span className="text-zinc-700 dark:text-zinc-300">
               Next up in queue:{" "}
-              <strong className="text-white">{summary.nextDomain.name}</strong>
+              <strong className="text-zinc-900 dark:text-white">{summary.nextDomain.name}</strong>
               {summary.nextDomain.price ? (
-                <span className="ml-2 text-emerald-400">
+                <span className="ml-2 font-medium text-emerald-700 dark:text-emerald-400">
                   {formatCurrency(summary.nextDomain.price)}
                 </span>
               ) : null}
             </span>
           </div>
           {summary.nextDomain.expiresAt && (
-            <span className="text-xs text-zinc-400">
+            <span className="text-xs text-zinc-500 dark:text-zinc-400">
               exp {new Date(summary.nextDomain.expiresAt).toLocaleDateString()}
             </span>
           )}
@@ -363,7 +363,7 @@ export default function AutopilotPage() {
                 onChange={(e) => setSkipTrademarks(e.target.checked)}
                 className="accent-emerald-500"
               />
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               Skip trademark/risky domains
             </label>
           </div>

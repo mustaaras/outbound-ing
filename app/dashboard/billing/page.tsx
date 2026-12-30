@@ -170,8 +170,8 @@ export default function BillingPage() {
         <div
           className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
             notice.type === "ok"
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-              : "border-red-500/30 bg-red-500/10 text-red-400"
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+              : "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400"
           }`}
         >
           {notice.type === "ok" ? <CheckCircle2 className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
@@ -221,7 +221,7 @@ export default function BillingPage() {
           )}
         </div>
         {!stripeConfigured && (
-          <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-300">
+          <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
             Stripe keys are not configured in this environment yet. Add STRIPE_SECRET_KEY, STRIPE_PRICE_STARTER_MONTHLY, and STRIPE_PRICE_PRO_MONTHLY to enable live upgrades.
           </p>
         )}

@@ -141,19 +141,19 @@ export default function IntegrationsPage() {
       </div>
 
       <div className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-xs text-zinc-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-400">
-        <Lock className="h-4 w-4 shrink-0 text-emerald-400" />
+        <Lock className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
         Read-only portfolio sync. All API keys and secrets are encrypted at rest using AES-256-GCM and never exposed to the browser.
       </div>
 
       {!syncEnabled && (
-        <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 sm:flex-row sm:items-center">
+        <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center dark:border-amber-500/30 dark:bg-amber-500/10">
           <div className="flex items-start gap-3">
-            <Lock className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+            <Lock className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
             <div>
-              <p className="text-sm font-medium text-amber-300">
+              <p className="text-sm font-medium text-amber-900 dark:text-amber-300">
                 Afternic & Spaceship API sync is available on Starter ($5/mo) & Pro ($12/mo) plans
               </p>
-              <p className="text-xs text-amber-200/70">
+              <p className="text-xs text-amber-800/80 dark:text-amber-200/75">
                 On the Free plan you can add up to 5 domains manually under Portfolio. Upgrade to unlock live marketplace sync and Autopilot.
               </p>
             </div>
@@ -171,8 +171,8 @@ export default function IntegrationsPage() {
         <div
           className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
             notice.type === "ok"
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-              : "border-red-500/30 bg-red-500/10 text-red-400"
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+              : "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400"
           }`}
         >
           {notice.type === "ok" ? <CheckCircle2 className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
@@ -195,8 +195,8 @@ export default function IntegrationsPage() {
             <span
               className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                 spaceship?.connected
-                  ? "bg-emerald-500/15 text-emerald-400"
-                  : "bg-zinc-500/15 text-zinc-400"
+                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                  : "bg-zinc-500/15 text-zinc-600 dark:text-zinc-400"
               }`}
             >
               {spaceship?.connected ? "Connected" : "Not connected"}
@@ -204,9 +204,9 @@ export default function IntegrationsPage() {
           </div>
 
           {spaceship?.connected && (
-            <div className="mt-4 flex items-center justify-between rounded-lg border border-white/10 bg-white/5 px-3.5 py-2.5 text-xs">
+            <div className="mt-4 flex items-center justify-between rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-xs dark:border-white/10 dark:bg-white/5">
               <div>
-                <p className="font-mono text-zinc-300">Key: {spaceship.maskedKey}</p>
+                <p className="font-mono text-zinc-800 dark:text-zinc-300">Key: {spaceship.maskedKey}</p>
                 <p className="text-zinc-500">
                   Last sync: {formatRelativeTime(spaceship.lastSyncAt)}
                 </p>
@@ -274,8 +274,8 @@ export default function IntegrationsPage() {
             <span
               className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                 afternic?.connected
-                  ? "bg-emerald-500/15 text-emerald-400"
-                  : "bg-zinc-500/15 text-zinc-400"
+                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                  : "bg-zinc-500/15 text-zinc-600 dark:text-zinc-400"
               }`}
             >
               {afternic?.connected ? "Connected" : "Not connected"}
@@ -283,9 +283,9 @@ export default function IntegrationsPage() {
           </div>
 
           {afternic?.connected && (
-            <div className="mt-4 flex items-center justify-between rounded-lg border border-white/10 bg-white/5 px-3.5 py-2.5 text-xs">
+            <div className="mt-4 flex items-center justify-between rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-xs dark:border-white/10 dark:bg-white/5">
               <div>
-                <p className="font-mono text-zinc-300">Key: {afternic.maskedKey}</p>
+                <p className="font-mono text-zinc-800 dark:text-zinc-300">Key: {afternic.maskedKey}</p>
                 <p className="text-zinc-500">
                   Last sync: {formatRelativeTime(afternic.lastSyncAt)}
                 </p>
@@ -331,7 +331,7 @@ export default function IntegrationsPage() {
               type="button"
               onClick={() => saveProvider("afternic")}
               disabled={!syncEnabled || anBusy || !anKey.trim() || !anSecret.trim()}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm font-medium text-amber-400 hover:bg-amber-500/20 disabled:opacity-50"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm font-medium text-amber-700 hover:bg-amber-500/20 disabled:opacity-50 dark:text-amber-400"
             >
               {anBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
               Test & Save Afternic Keys
