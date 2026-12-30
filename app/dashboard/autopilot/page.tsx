@@ -49,7 +49,12 @@ export default function AutopilotPage() {
     processedCount: number;
     skippedTrademarkCount: number;
     remainingCount: number;
-    nextDomain: { name: string; price: number | null; expiresAt: string | null } | null;
+    nextDomain: {
+      name: string;
+      price: number | null;
+      expiresAt: string | null;
+      nextRound?: number;
+    } | null;
   } | null>(null);
 
   const [enabled, setEnabled] = useState(false);
@@ -190,7 +195,7 @@ export default function AutopilotPage() {
             24/7 Portfolio Autopilot
           </h1>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            Automatically pitches your portfolio using your chosen priority order and AI outreach playbook, pauses sold/delisted names, and enforces trademark safety.
+            Automatically pitches your portfolio using your chosen priority order and AI outreach playbook, cycles back for Round 2+ fresh buyer discovery after Round 1 finishes, pauses sold/delisted names, and enforces trademark safety.
           </p>
         </div>
       </div>
@@ -274,6 +279,11 @@ export default function AutopilotPage() {
             <span className="break-all text-zinc-700 dark:text-zinc-300">
               Next up in queue:{" "}
               <strong className="text-zinc-900 dark:text-white">{summary.nextDomain.name}</strong>
+              {summary.nextDomain.nextRound && summary.nextDomain.nextRound > 1 && (
+                <span className="ml-2 rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 dark:text-sky-400">
+                  Round {summary.nextDomain.nextRound}
+                </span>
+              )}
               {summary.nextDomain.price ? (
                 <span className="ml-2 font-medium text-emerald-700 dark:text-emerald-400">
                   {formatCurrency(summary.nextDomain.price)}

@@ -15,6 +15,34 @@ export interface DomainAnalysis {
     upgradeAngles: string[];
     summary: string;
     llmUsed: string | null;
+    discoveryRound?: number;
+    usedQueries?: string[];
+    discoveryExhausted?: boolean;
+    lastRoundAdded?: number;
+}
+
+export const MAX_AUTOPILOT_DISCOVERY_ROUNDS = 3;
+export const MAX_MANUAL_DISCOVERY_ROUNDS = 5;
+
+export function readDiscoveryMeta(analysis: unknown): {
+    round: number;
+    usedQueries: string[];
+    exhausted: boolean;
+    lastRoundAdded: number;
+} {
+    if (!analysis || typeof analysis !== 'object') {
+        return { round: 1, usedQueries: [], exhausted: false, lastRoundAdded: 0 };
+    }
+    const obj = analysis as Record<string, unknown>;
+    const rawRound = Number(obj.discoveryRound);
+    const round = Number.isFinite(rawRound) && rawRound >= 1 ? Math.floor(rawRound) : 1;
+    const usedQueries = Array.isArray(obj.usedQueries)
+        ? obj.usedQueries.map(q => String(q || '').trim()).filter(Boolean)
+        : [];
+    const exhausted = Boolean(obj.discoveryExhausted);
+    const rawAdded = Number(obj.lastRoundAdded);
+    const lastRoundAdded = Number.isFinite(rawAdded) && rawAdded >= 0 ? Math.floor(rawAdded) : 0;
+    return { round, usedQueries, exhausted, lastRoundAdded };
 }
 
 // Curated ~420-word dictionary focused on tech, SaaS, commerce, brand, finance,
@@ -414,5 +442,154 @@ Return strictly valid JSON with this exact shape:
     } catch (err) {
         console.warn('[Outbound Analyzer] Failed to parse LLM JSON, using deterministic analysis:', err);
         return fallback;
+    }
+}
+
+/**
+ * Generates fresh, non-overlapping search queries and adjacent keywords for
+ * Round 2+ discovery passes so re-running a domain surfaces genuinely new buyers.
+ */
+export async function expandDiscoveryForRound(
+    analysis: DomainAnalysis,
+    round: number,
+    previousQueries: string[],
+    excludedSample: string[],
+): Promise<{ queries: string[]; keywords: string[] }> {
+    const prevLower = new Set(previousQueries.map(q => q.trim().toLowerCase()).filter(Boolean));
+    const phrase = analysis.spacedPhrase || analysis.baseName;
+
+    const roundModifiers =
+        round === 2
+            ? ['software', 'startup', 'platform', 'app', 'agency', 'tools']
+            : round === 3
+                ? ['company', 'solutions', 'services', 'studio', 'labs', 'saas']
+                : ['brand', 'product', 'tech', 'digital', 'group', 'network'];
+
+    // Deterministic keywords pool from synonyms, TLD keywords, and longer tokens
+    const rawKeywords = [
+        ...(analysis.synonyms || []),
+        ...(analysis.tldKeywords || []),
+        ...(analysis.tokens || []).filter(t => t.length >= 3 && t !== analysis.baseName),
+    ]
+        .map(k => k.trim().toLowerCase())
+        .filter(k => k.length >= 3);
+
+    const detKeywords: string[] = [];
+    const seenKw = new Set<string>();
+    // Rotate starting index slightly by round so later rounds explore different synonyms
+    const offset = rawKeywords.length > 0 ? ((round - 2) * 2) % rawKeywords.length : 0;
+    const rotated = [...rawKeywords.slice(offset), ...rawKeywords.slice(0, offset)];
+    for (const k of rotated) {
+        if (!seenKw.has(k)) {
+            seenKw.add(k);
+            detKeywords.push(k);
+        }
+    }
+
+    // Deterministic queries pool: unused analysis queries, then synonym & modifier combos
+    const detQueryCandidates: string[] = [
+        ...(analysis.searchQueries || []),
+        ...detKeywords.slice(0, 3).map(kw => `"${kw}" ${roundModifiers[0]}`),
+        ...roundModifiers.slice(0, 3).map(mod => `"${phrase}" ${mod}`),
+        ...detKeywords.slice(0, 2).map(kw => `"${phrase}" "${kw}"`),
+    ];
+    const detQueries: string[] = [];
+    const seenQ = new Set<string>(prevLower);
+    for (const q of detQueryCandidates) {
+        const clean = q.trim();
+        const key = clean.toLowerCase();
+        if (clean.length >= 3 && !seenQ.has(key)) {
+            seenQ.add(key);
+            detQueries.push(clean);
+        }
+    }
+
+    const llmInfo = getConfiguredLlmInfo();
+    if (!llmInfo) {
+        return {
+            queries: detQueries.slice(0, 5),
+            keywords: detKeywords.slice(0, 4),
+        };
+    }
+
+    const prompt = `We are running Round ${round} of outbound buyer discovery for the domain "${analysis.sellDomain}".
+Industry: ${analysis.industry}
+Spaced phrase: "${phrase}"
+Buyer personas: ${JSON.stringify(analysis.buyerPersonas)}
+Queries already used in earlier rounds (DO NOT repeat or closely paraphrase): ${JSON.stringify(previousQueries.slice(-12))}
+Sample already-found domains (find DIFFERENT adjacent companies/startups likely to buy or rebrand to "${analysis.sellDomain}"): ${JSON.stringify(excludedSample.slice(0, 15))}
+
+Return strictly valid JSON with this exact shape:
+{
+  "queries": ["4-5 brand-new search queries targeting adjacent niches, funded startups, or companies using workaround names"],
+  "keywords": ["3-4 concise 1-2 word adjacent niche/product keywords not equal to '${analysis.baseName}'"]
+}`;
+
+    const raw = await generateLlmText(prompt, {
+        system: 'You are an expert domain broker finding fresh waves of end-user buyers. Respond with raw JSON only.',
+        json: true,
+        timeoutMs: 15000,
+        maxTokens: 350,
+        temperature: 0.5,
+    });
+
+    if (!raw) {
+        return {
+            queries: detQueries.slice(0, 5),
+            keywords: detKeywords.slice(0, 4),
+        };
+    }
+
+    try {
+        const parsed = JSON.parse(stripJsonFences(raw)) as { queries?: unknown; keywords?: unknown };
+        const finalQueries: string[] = [];
+        const qSeen = new Set<string>(prevLower);
+        if (Array.isArray(parsed.queries)) {
+            for (const item of parsed.queries) {
+                const clean = String(item || '').trim();
+                const key = clean.toLowerCase();
+                if (clean.length >= 3 && !qSeen.has(key)) {
+                    qSeen.add(key);
+                    finalQueries.push(clean);
+                }
+            }
+        }
+        for (const fb of detQueries) {
+            if (finalQueries.length >= 5) break;
+            const key = fb.toLowerCase();
+            if (!qSeen.has(key)) {
+                qSeen.add(key);
+                finalQueries.push(fb);
+            }
+        }
+
+        const finalKeywords: string[] = [];
+        const kSeen = new Set<string>();
+        if (Array.isArray(parsed.keywords)) {
+            for (const item of parsed.keywords) {
+                const clean = String(item || '').trim().toLowerCase();
+                if (clean.length >= 3 && clean !== analysis.baseName && !kSeen.has(clean)) {
+                    kSeen.add(clean);
+                    finalKeywords.push(clean);
+                }
+            }
+        }
+        for (const fb of detKeywords) {
+            if (finalKeywords.length >= 4) break;
+            if (!kSeen.has(fb)) {
+                kSeen.add(fb);
+                finalKeywords.push(fb);
+            }
+        }
+
+        return {
+            queries: finalQueries.slice(0, 5),
+            keywords: finalKeywords.slice(0, 4),
+        };
+    } catch {
+        return {
+            queries: detQueries.slice(0, 5),
+            keywords: detKeywords.slice(0, 4),
+        };
     }
 }

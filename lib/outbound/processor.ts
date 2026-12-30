@@ -1,7 +1,13 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getEffectivePlan, HIGH_VOLUME_DAILY_CAP_THRESHOLD } from "@/lib/plans";
-import { analyzeDomain } from "@/lib/outbound/analyzer";
+import {
+  analyzeDomain,
+  expandDiscoveryForRound,
+  MAX_AUTOPILOT_DISCOVERY_ROUNDS,
+  readDiscoveryMeta,
+  type DomainAnalysis,
+} from "@/lib/outbound/analyzer";
 import { ALL_CAMPAIGN_SCOPES, runDiscoveryScouts } from "@/lib/outbound/scouts";
 import { checkDomainOutboundSafety } from "@/lib/outbound/trademark";
 import {
@@ -454,7 +460,12 @@ export interface PortfolioAutopilotSummary {
   processedCount: number;
   skippedTrademarkCount: number;
   remainingCount: number;
-  nextDomain: { name: string; price: number | null; expiresAt: string | null } | null;
+  nextDomain: {
+    name: string;
+    price: number | null;
+    expiresAt: string | null;
+    nextRound?: number;
+  } | null;
 }
 
 export function getDefaultAutopilotConfig(): AutopilotConfigData {
@@ -515,41 +526,97 @@ export async function getPortfolioAutopilotSummaryForUser(
     }),
     db.outboundCampaign.findMany({
       where: { userId, sellDomain: { not: null } },
-      select: { sellDomain: true },
+      orderBy: { createdAt: "desc" },
+      select: { sellDomain: true, status: true, analysis: true },
     }),
   ]);
 
-  const processedSet = new Set(
-    existingCampaigns
-      .map((c) => (c.sellDomain || "").trim().toLowerCase())
-      .filter(Boolean)
-  );
+  const campaignsByDomain = new Map<
+    string,
+    Array<{ sellDomain: string | null; status: string; analysis: unknown }>
+  >();
+  for (const c of existingCampaigns) {
+    const key = (c.sellDomain || "").trim().toLowerCase();
+    if (!key) continue;
+    const arr = campaignsByDomain.get(key) || [];
+    arr.push(c);
+    campaignsByDomain.set(key, arr);
+  }
 
   let processedCount = 0;
   let skippedTrademarkCount = 0;
-  let nextDomain: { name: string; price: number | null; expiresAt: string | null } | null = null;
+  let untouchedCount = 0;
+  let nextDomain: {
+    name: string;
+    price: number | null;
+    expiresAt: string | null;
+    nextRound?: number;
+  } | null = null;
+  const cycleCandidates: Array<{
+    name: string;
+    price: number | null;
+    expiresAt: string | null;
+    maxRound: number;
+  }> = [];
 
   for (const d of activeDomains) {
     const lower = d.name.trim().toLowerCase();
-    if (processedSet.has(lower)) {
-      processedCount++;
-      continue;
-    }
     const safety = checkDomainOutboundSafety(lower, {
       skipTrademarks: config.skipTrademarks,
       excludedPatterns: config.excludedPatterns,
     });
+    const domainCamps = campaignsByDomain.get(lower);
+
+    if (domainCamps && domainCamps.length > 0) {
+      processedCount++;
+      if (safety.blocked) continue;
+      // Never cycle a domain that is currently running or paused
+      if (domainCamps.some((c) => c.status === "running" || c.status === "paused")) {
+        continue;
+      }
+      const latestMeta = readDiscoveryMeta(domainCamps[0].analysis);
+      let maxRound = 1;
+      for (const c of domainCamps) {
+        maxRound = Math.max(maxRound, readDiscoveryMeta(c.analysis).round);
+      }
+      if (!latestMeta.exhausted && maxRound < MAX_AUTOPILOT_DISCOVERY_ROUNDS) {
+        cycleCandidates.push({
+          name: d.name,
+          price: d.askingPrice ?? null,
+          expiresAt: d.expiresAt ? d.expiresAt.toISOString() : null,
+          maxRound,
+        });
+      }
+      continue;
+    }
+
     if (safety.blocked) {
       skippedTrademarkCount++;
       continue;
     }
+    untouchedCount++;
     if (!nextDomain) {
       nextDomain = {
         name: d.name,
         price: d.askingPrice ?? null,
         expiresAt: d.expiresAt ? d.expiresAt.toISOString() : null,
+        nextRound: 1,
       };
     }
+  }
+
+  let remainingCount = untouchedCount;
+  if (!nextDomain && cycleCandidates.length > 0) {
+    // Stable sort by lowest completed round first so all domains finish Round 1 before Round 2, etc.
+    const sorted = [...cycleCandidates].sort((a, b) => a.maxRound - b.maxRound);
+    const chosen = sorted[0];
+    nextDomain = {
+      name: chosen.name,
+      price: chosen.price,
+      expiresAt: chosen.expiresAt,
+      nextRound: chosen.maxRound + 1,
+    };
+    remainingCount = cycleCandidates.length;
   }
 
   return {
@@ -557,10 +624,7 @@ export async function getPortfolioAutopilotSummaryForUser(
     totalAvailable: activeDomains.length,
     processedCount,
     skippedTrademarkCount,
-    remainingCount: Math.max(
-      0,
-      activeDomains.length - processedCount - skippedTrademarkCount
-    ),
+    remainingCount,
     nextDomain,
   };
 }
@@ -724,27 +788,31 @@ async function executePortfolioAutopilot(): Promise<OutboundAction[]> {
       }),
       db.outboundCampaign.findMany({
         where: { userId, sellDomain: { not: null } },
-        select: { sellDomain: true },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          name: true,
+          sellDomain: true,
+          status: true,
+          mode: true,
+          analysis: true,
+          createdAt: true,
+        },
       }),
     ]);
 
-    const processedSet = new Set(
-      existingCampaigns
-        .map((c) => (c.sellDomain || "").trim().toLowerCase())
-        .filter(Boolean)
-    );
-    const next = activeDomains.find((d) => {
-      const lower = d.name.trim().toLowerCase();
-      if (processedSet.has(lower)) return false;
-      const safety = checkDomainOutboundSafety(lower, {
-        skipTrademarks: cfg.skipTrademarks,
-        excludedPatterns: cfg.excludedPatterns,
-      });
-      return !safety.blocked;
-    });
-    if (!next) continue;
+    const campaignsByDomain = new Map<
+      string,
+      typeof existingCampaigns
+    >();
+    for (const c of existingCampaigns) {
+      const key = (c.sellDomain || "").trim().toLowerCase();
+      if (!key) continue;
+      const arr = campaignsByDomain.get(key) || [];
+      arr.push(c);
+      campaignsByDomain.set(key, arr);
+    }
 
-    const domainLower = next.name.trim().toLowerCase();
     const filteredScopes = Array.isArray(cfg.scopes)
       ? cfg.scopes.filter((s) =>
           (ALL_CAMPAIGN_SCOPES as readonly string[]).includes(s)
@@ -760,38 +828,166 @@ async function executePortfolioAutopilot(): Promise<OutboundAction[]> {
       Math.min(30, cfg.followUpDelayDays || 4)
     );
 
-    const campaign = await db.outboundCampaign.create({
-      data: {
+    // Pass 1: pick first eligible active domain with no campaign yet (Round 1)
+    const untouched = activeDomains.find((d) => {
+      const lower = d.name.trim().toLowerCase();
+      if (campaignsByDomain.has(lower)) return false;
+      const safety = checkDomainOutboundSafety(lower, {
+        skipTrademarks: cfg.skipTrademarks,
+        excludedPatterns: cfg.excludedPatterns,
+      });
+      return !safety.blocked;
+    });
+
+    if (untouched) {
+      const domainLower = untouched.name.trim().toLowerCase();
+      const campaign = await db.outboundCampaign.create({
+        data: {
+          userId,
+          name: `Outbound - ${domainLower}`,
+          sellDomain: domainLower,
+          askingPrice: untouched.askingPrice ?? null,
+          mode: "autopilot",
+          scopes: finalScopes,
+          phase: "analyzing",
+          followUpEnabled: cfg.followUpEnabled,
+          followUpDelayDays,
+          minFitScore,
+          outreachStyle,
+          customInstructions,
+          status: "running",
+        },
+      });
+
+      await logOutboundEvent(
+        campaign.id,
+        "info",
+        "autopilot",
+        `Autopilot launched "${domainLower}"${untouched.askingPrice ? ` ($${untouched.askingPrice.toLocaleString("en-US")})` : ""} (${Math.round(cfg.sendGapSeconds / 60)}m pacing, min fit ${minFitScore}).`
+      );
+
+      actions.push({
+        action: "autopilot_launched",
         userId,
-        name: `Outbound - ${domainLower}`,
-        sellDomain: domainLower,
-        askingPrice: next.askingPrice ?? null,
-        mode: "autopilot",
-        scopes: finalScopes,
-        phase: "analyzing",
-        followUpEnabled: cfg.followUpEnabled,
-        followUpDelayDays,
-        minFitScore,
-        outreachStyle,
-        customInstructions,
-        status: "running",
-      },
-    });
+        campaignId: campaign.id,
+        campaignName: campaign.name,
+        domain: domainLower,
+      });
+      continue;
+    }
 
-    await logOutboundEvent(
-      campaign.id,
-      "info",
-      "autopilot",
-      `Autopilot launched "${domainLower}"${next.askingPrice ? ` ($${next.askingPrice.toLocaleString("en-US")})` : ""} (${Math.round(cfg.sendGapSeconds / 60)}m pacing, min fit ${minFitScore}).`
-    );
+    // Pass 2: all eligible domains finished Round 1 — cycle back for Round 2..MAX_AUTOPILOT_DISCOVERY_ROUNDS
+    const cycleCandidates: Array<{
+      domain: (typeof activeDomains)[number];
+      latest: (typeof existingCampaigns)[number];
+      maxRound: number;
+    }> = [];
 
-    actions.push({
-      action: "autopilot_launched",
-      userId,
-      campaignId: campaign.id,
-      campaignName: campaign.name,
-      domain: domainLower,
-    });
+    for (const d of activeDomains) {
+      const lower = d.name.trim().toLowerCase();
+      const domainCamps = campaignsByDomain.get(lower);
+      if (!domainCamps || domainCamps.length === 0) continue;
+      const safety = checkDomainOutboundSafety(lower, {
+        skipTrademarks: cfg.skipTrademarks,
+        excludedPatterns: cfg.excludedPatterns,
+      });
+      if (safety.blocked) continue;
+      if (domainCamps.some((c) => c.status === "running" || c.status === "paused")) {
+        continue;
+      }
+      const latest = domainCamps[0];
+      const latestMeta = readDiscoveryMeta(latest.analysis);
+      let maxRound = 1;
+      for (const c of domainCamps) {
+        maxRound = Math.max(maxRound, readDiscoveryMeta(c.analysis).round);
+      }
+      if (latestMeta.exhausted || maxRound >= MAX_AUTOPILOT_DISCOVERY_ROUNDS) {
+        continue;
+      }
+      cycleCandidates.push({ domain: d, latest, maxRound });
+    }
+
+    if (cycleCandidates.length === 0) continue;
+
+    // Pick lowest completed round first, preserving priority order for ties
+    cycleCandidates.sort((a, b) => a.maxRound - b.maxRound);
+    const chosen = cycleCandidates[0];
+    const domainLower = chosen.domain.name.trim().toLowerCase();
+    const nextRound = chosen.maxRound + 1;
+
+    if (chosen.latest.status === "completed" && chosen.latest.mode === "autopilot") {
+      const existingObj =
+        chosen.latest.analysis && typeof chosen.latest.analysis === "object"
+          ? (chosen.latest.analysis as Record<string, unknown>)
+          : {};
+      await db.outboundCampaign.update({
+        where: { id: chosen.latest.id },
+        data: {
+          scopes: finalScopes,
+          askingPrice: chosen.domain.askingPrice ?? null,
+          minFitScore,
+          followUpEnabled: cfg.followUpEnabled,
+          followUpDelayDays,
+          outreachStyle,
+          customInstructions,
+          phase: "analyzing",
+          status: "running",
+          analysis: {
+            ...existingObj,
+            discoveryRound: nextRound,
+            discoveryExhausted: false,
+          } as unknown as Prisma.InputJsonValue,
+        },
+      });
+
+      await logOutboundEvent(
+        chosen.latest.id,
+        "info",
+        "autopilot",
+        `Autopilot cycling "${domainLower}" into Round ${nextRound} discovery (excluding previously found buyers)...`
+      );
+
+      actions.push({
+        action: "autopilot_launched",
+        userId,
+        campaignId: chosen.latest.id,
+        campaignName: chosen.latest.name,
+        domain: domainLower,
+      });
+    } else {
+      const campaign = await db.outboundCampaign.create({
+        data: {
+          userId,
+          name: `Outbound - ${domainLower} (R${nextRound})`,
+          sellDomain: domainLower,
+          askingPrice: chosen.domain.askingPrice ?? null,
+          mode: "autopilot",
+          scopes: finalScopes,
+          phase: "analyzing",
+          followUpEnabled: cfg.followUpEnabled,
+          followUpDelayDays,
+          minFitScore,
+          outreachStyle,
+          customInstructions,
+          status: "running",
+        },
+      });
+
+      await logOutboundEvent(
+        campaign.id,
+        "info",
+        "autopilot",
+        `Autopilot launched Round ${nextRound} for "${domainLower}" (excluding previously found buyers).`
+      );
+
+      actions.push({
+        action: "autopilot_launched",
+        userId,
+        campaignId: campaign.id,
+        campaignName: campaign.name,
+        domain: domainLower,
+      });
+    }
   }
 
   return actions;
@@ -822,32 +1018,110 @@ async function executeDiscoveryPhase(now: Date): Promise<OutboundAction[]> {
     .toLowerCase();
 
   try {
-    await logOutboundEvent(
-      candidate.id,
-      "info",
-      "analyzer",
-      `Analyzing "${sellDomain}" (word segmentation, TLD keywords, Datamuse synonyms & LLM personas)...`
+    // Load all previously discovered domains across ALL campaigns for (userId, sellDomain)
+    const [priorJobs, otherCampaigns] = await Promise.all([
+      db.outboundJob.findMany({
+        where: { campaign: { userId: candidate.userId, sellDomain } },
+        select: { domainName: true },
+      }),
+      db.outboundCampaign.findMany({
+        where: {
+          userId: candidate.userId,
+          sellDomain,
+          id: { not: candidate.id },
+        },
+        select: { analysis: true },
+      }),
+    ]);
+
+    const excludeDomains = new Set<string>(
+      priorJobs
+        .map((j) => j.domainName.trim().toLowerCase())
+        .filter(Boolean)
     );
 
-    const analysis = await analyzeDomain(sellDomain);
+    const existingAnalysis =
+      candidate.analysis && typeof candidate.analysis === "object"
+        ? (candidate.analysis as unknown as DomainAnalysis)
+        : null;
+    const meta = readDiscoveryMeta(existingAnalysis);
 
-    await logOutboundEvent(
-      candidate.id,
-      "success",
-      "analyzer",
-      `Tokens: [${analysis.tokens.join(", ")}] · Industry: ${analysis.industry}${analysis.synonyms.length ? ` · Related: ${analysis.synonyms.slice(0, 5).join(", ")}` : ""}${analysis.llmUsed ? ` · AI: ${analysis.llmUsed}` : " · Deterministic mode"}`
+    let maxOtherRound = 0;
+    const otherUsedQueries: string[] = [];
+    for (const oc of otherCampaigns) {
+      const ocMeta = readDiscoveryMeta(oc.analysis);
+      maxOtherRound = Math.max(maxOtherRound, ocMeta.round);
+      otherUsedQueries.push(...ocMeta.usedQueries);
+    }
+
+    const round =
+      meta.round >= 2
+        ? meta.round
+        : otherCampaigns.length > 0 && excludeDomains.size > 0
+          ? Math.max(maxOtherRound + 1, otherCampaigns.length + 1)
+          : 1;
+
+    const previousQueries = Array.from(
+      new Set([...otherUsedQueries, ...meta.usedQueries])
     );
+
+    let analysis: DomainAnalysis;
+    let extraQueries: string[] = [];
+    let extraKeywords: string[] = [];
+
+    if (round === 1 || !existingAnalysis || !existingAnalysis.baseName) {
+      await logOutboundEvent(
+        candidate.id,
+        "info",
+        "analyzer",
+        `Analyzing "${sellDomain}" (word segmentation, TLD keywords, Datamuse synonyms & LLM personas)...`
+      );
+      analysis = await analyzeDomain(sellDomain);
+      await logOutboundEvent(
+        candidate.id,
+        "success",
+        "analyzer",
+        `Tokens: [${analysis.tokens.join(", ")}] · Industry: ${analysis.industry}${analysis.synonyms.length ? ` · Related: ${analysis.synonyms.slice(0, 5).join(", ")}` : ""}${analysis.llmUsed ? ` · AI: ${analysis.llmUsed}` : " · Deterministic mode"}`
+      );
+    } else {
+      analysis = existingAnalysis;
+      await logOutboundEvent(
+        candidate.id,
+        "info",
+        "analyzer",
+        `Round ${round} expansion for "${sellDomain}" — excluding ${excludeDomains.size} previously discovered domain(s) and generating fresh queries...`
+      );
+      const expansion = await expandDiscoveryForRound(
+        analysis,
+        round,
+        previousQueries,
+        Array.from(excludeDomains).slice(0, 15)
+      );
+      extraQueries = expansion.queries;
+      extraKeywords = expansion.keywords;
+      await logOutboundEvent(
+        candidate.id,
+        "success",
+        "analyzer",
+        `Round ${round} angles ready — ${extraQueries.length} fresh queries${extraKeywords.length ? ` · Keywords: ${extraKeywords.join(", ")}` : ""}.`
+      );
+    }
 
     const prospects = await runDiscoveryScouts(
       analysis,
       candidate.scopes,
       (level, scope, message) =>
-        logOutboundEvent(candidate.id, level, scope, message)
+        logOutboundEvent(candidate.id, level, scope, message),
+      { round, excludeDomains, extraQueries, extraKeywords }
     );
 
-    if (prospects.length > 0) {
+    const newProspects = prospects.filter(
+      (p) => !excludeDomains.has(p.domainName.trim().toLowerCase())
+    );
+
+    if (newProspects.length > 0) {
       await db.outboundJob.createMany({
-        data: prospects.map((p) => ({
+        data: newProspects.map((p) => ({
           campaignId: candidate.id,
           domainName: p.domainName,
           sellDomain,
@@ -869,14 +1143,42 @@ async function executeDiscoveryPhase(now: Date): Promise<OutboundAction[]> {
       });
     }
 
-    const nextPhase = prospects.length > 0 ? "processing" : "completed";
-    const nextStatus = prospects.length > 0 ? "running" : "completed";
+    const remainingInFlight = await db.outboundJob.count({
+      where: {
+        campaignId: candidate.id,
+        status: { in: IN_FLIGHT_STATUSES },
+      },
+    });
+
+    const nextPhase =
+      newProspects.length > 0 || remainingInFlight > 0
+        ? "processing"
+        : "completed";
+    const nextStatus =
+      newProspects.length > 0 || remainingInFlight > 0
+        ? "running"
+        : "completed";
+
+    const usedQueries = Array.from(
+      new Set([
+        ...previousQueries,
+        ...(round === 1 ? analysis.searchQueries.slice(0, 2) : extraQueries),
+      ])
+    ).slice(-40);
+
+    const updatedAnalysis: DomainAnalysis = {
+      ...analysis,
+      discoveryRound: round,
+      usedQueries,
+      discoveryExhausted: newProspects.length === 0,
+      lastRoundAdded: newProspects.length,
+    };
 
     await db.outboundCampaign.update({
       where: { id: candidate.id },
       data: {
         sellDomain,
-        analysis: analysis as unknown as Prisma.InputJsonValue,
+        analysis: updatedAnalysis as unknown as Prisma.InputJsonValue,
         phase: nextPhase,
         status: nextStatus,
       },
@@ -884,20 +1186,25 @@ async function executeDiscoveryPhase(now: Date): Promise<OutboundAction[]> {
 
     await logOutboundEvent(
       candidate.id,
-      prospects.length > 0 ? "success" : "warning",
+      newProspects.length > 0 ? "success" : "warning",
       "discovery",
-      prospects.length > 0
-        ? `Queued ${prospects.length} unique prospect domains. Starting enrichment & email verification...`
-        : "No buyer domains discovered across enabled scopes. Campaign marked completed."
+      newProspects.length > 0
+        ? `Round ${round}: queued ${newProspects.length} brand-new prospect domain(s) (excluded ${excludeDomains.size} prior). Starting enrichment & email verification...`
+        : remainingInFlight > 0
+          ? `Round ${round}: no additional unseen domains found across enabled scopes (excluded ${excludeDomains.size} prior). Continuing remaining in-flight jobs.`
+          : `Round ${round}: no additional unseen domains discovered across enabled scopes (excluded ${excludeDomains.size} prior). Campaign marked completed.`
     );
 
     actions.push({
-      action: prospects.length > 0 ? "discovered" : "campaign_completed",
+      action:
+        newProspects.length > 0 || remainingInFlight > 0
+          ? "discovered"
+          : "campaign_completed",
       userId: candidate.userId,
       campaignId: candidate.id,
       campaignName: candidate.name,
       domain: sellDomain,
-      prospectsCount: prospects.length,
+      prospectsCount: newProspects.length,
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);

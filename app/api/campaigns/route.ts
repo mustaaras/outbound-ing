@@ -1,6 +1,11 @@
+import type { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getAuthedUser } from "@/lib/auth-helper";
+import {
+  MAX_MANUAL_DISCOVERY_ROUNDS,
+  readDiscoveryMeta,
+} from "@/lib/outbound/analyzer";
 import { ALL_CAMPAIGN_SCOPES } from "@/lib/outbound/scouts";
 import { getConfiguredLlmInfo, getLlmStats } from "@/lib/outbound/llm";
 import { getUserMailboxes } from "@/lib/outbound/mailer";
@@ -123,6 +128,7 @@ export async function GET() {
 
     const formattedCampaigns = campaigns.map((camp) => {
       const jobs = camp.jobs || [];
+      const meta = readDiscoveryMeta(camp.analysis);
       return {
         id: camp.id,
         name: camp.name,
@@ -130,6 +136,8 @@ export async function GET() {
         askingPrice: camp.askingPrice,
         mode: camp.mode,
         phase: camp.phase,
+        discoveryRound: meta.round,
+        discoveryExhausted: meta.exhausted,
         scopes: camp.scopes,
         analysis: camp.analysis,
         followUpEnabled: camp.followUpEnabled,
@@ -622,10 +630,79 @@ export async function PATCH(req: Request) {
     }
     const camp = await db.outboundCampaign.findFirst({
       where: { id: String(campaignId), userId: user.id },
-      select: { id: true, name: true, status: true },
+      select: {
+        id: true,
+        name: true,
+        status: true,
+        phase: true,
+        sellDomain: true,
+        analysis: true,
+      },
     });
     if (!camp) {
       return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
+    }
+
+    if (action === "discover_more") {
+      if (!camp.sellDomain) {
+        return NextResponse.json(
+          { error: "Manual-list campaigns do not support automated discovery rounds." },
+          { status: 400 }
+        );
+      }
+      if (camp.phase === "analyzing" || camp.phase === "discovering") {
+        return NextResponse.json(
+          { error: "Buyer discovery is already running for this campaign." },
+          { status: 409 }
+        );
+      }
+      if (camp.status !== "running") {
+        const activeCount = await db.outboundCampaign.count({
+          where: { userId: user.id, status: "running" },
+        });
+        if (activeCount >= user.plan.maxActiveCampaigns) {
+          return NextResponse.json(
+            {
+              error: `Your ${user.plan.name} plan allows up to ${user.plan.maxActiveCampaigns} active campaign(s). Pause/complete one or upgrade your plan.`,
+            },
+            { status: 403 }
+          );
+        }
+      }
+      const meta = readDiscoveryMeta(camp.analysis);
+      if (meta.round >= MAX_MANUAL_DISCOVERY_ROUNDS) {
+        return NextResponse.json(
+          {
+            error: `Maximum of ${MAX_MANUAL_DISCOVERY_ROUNDS} discovery rounds reached for this campaign.`,
+          },
+          { status: 400 }
+        );
+      }
+      const nextRound = meta.round + 1;
+      const existingObj =
+        camp.analysis && typeof camp.analysis === "object"
+          ? (camp.analysis as Record<string, unknown>)
+          : {};
+      await db.outboundCampaign.update({
+        where: { id: camp.id },
+        data: {
+          phase: "analyzing",
+          status: "running",
+          analysis: {
+            ...existingObj,
+            discoveryRound: nextRound,
+            discoveryExhausted: false,
+          } as unknown as Prisma.InputJsonValue,
+        },
+      });
+      await logOutboundEvent(
+        camp.id,
+        "info",
+        "campaign",
+        `Triggered Round ${nextRound} buyer discovery (excluding previously found businesses)...`
+      );
+      triggerWorkerNow();
+      return NextResponse.json({ success: true, round: nextRound });
     }
 
     if (action === "approve_all_drafts") {

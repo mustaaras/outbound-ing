@@ -67,6 +67,25 @@ export type ScoutLogFn = (
     message: string,
 ) => void | Promise<void>;
 
+export interface DiscoveryScoutOptions {
+    round?: number;
+    excludeDomains?: Set<string>;
+    extraQueries?: string[];
+    extraKeywords?: string[];
+}
+
+interface ScoutContext {
+    round: number;
+    excluded: Set<string>;
+    extraQueries: string[];
+    extraKeywords: string[];
+}
+
+function getCleanKeywordSlug(raw: string | undefined): string {
+    if (!raw) return '';
+    return raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
 export const MAX_CAMPAIGN_PROSPECTS = Math.max(
     10,
     Number(process.env.OUTBOUND_MAX_PROSPECTS) || 180,
@@ -273,7 +292,71 @@ const TOP_VARIANT_TLDS = [
     'us', 'uk', 'de', 'ca', 'au', 'xyz', 'me', 'gg', 'cloud', 'hq',
 ];
 
-async function scoutTakenTlds(analysis: DomainAnalysis, onLog: ScoutLogFn): Promise<DiscoveredProspect[]> {
+async function scoutTakenTlds(analysis: DomainAnalysis, onLog: ScoutLogFn, ctx: ScoutContext): Promise<DiscoveredProspect[]> {
+    // Round 2+: exact TLD matches were already scanned in Round 1; probe synonym compound variants instead
+    if (ctx.round >= 2) {
+        const rawSyns = [...ctx.extraKeywords, ...(analysis.synonyms || [])]
+            .map(s => s.trim().toLowerCase())
+            .filter(s => /^[a-z0-9]{3,14}$/.test(s) && s !== analysis.baseName);
+        const uniqueSyns = Array.from(new Set(rawSyns)).slice(0, 3);
+        if (uniqueSyns.length === 0) {
+            await onLog('info', 'taken_tlds', `Round ${ctx.round}: skipping exact TLD scan (already completed in Round 1).`);
+            return [];
+        }
+
+        await onLog('info', 'taken_tlds', `Round ${ctx.round}: scanning synonym compound domains (${uniqueSyns.join(', ')})...`);
+        const synTlds = ['com', 'io', 'ai', 'co', 'app', 'dev', 'net'];
+        const firstTok = analysis.tokens[0] || '';
+        const lastTok = analysis.tokens.length >= 2 ? analysis.tokens[analysis.tokens.length - 1] : '';
+        const labelSet = new Map<string, string>();
+
+        for (const syn of uniqueSyns) {
+            if (analysis.tokens.length >= 2 && firstTok.length >= 3 && lastTok.length >= 3) {
+                labelSet.set(`${firstTok}${syn}`, `Synonym variant (${firstTok} + ${syn})`);
+                labelSet.set(`${syn}${lastTok}`, `Synonym variant (${syn} + ${lastTok})`);
+            } else {
+                labelSet.set(`${syn}`, `Synonym exact-match (${syn})`);
+                if (analysis.baseName.length <= 10) {
+                    labelSet.set(`${analysis.baseName}${syn}`, `Compound variant (${analysis.baseName} + ${syn})`);
+                    labelSet.set(`${syn}${analysis.baseName}`, `Compound variant (${syn} + ${analysis.baseName})`);
+                }
+            }
+        }
+
+        const queue: Array<{ domain: string; note: string }> = [];
+        for (const [label, note] of labelSet.entries()) {
+            for (const ext of synTlds) {
+                const domain = `${label}.${ext}`.toLowerCase();
+                if (domain !== analysis.sellDomain && !ctx.excluded.has(domain)) {
+                    queue.push({ domain, note: `${note} on .${ext}` });
+                }
+            }
+        }
+
+        const resolver = new dns.Resolver({ timeout: 1200, tries: 1 });
+        resolver.setServers(['1.1.1.1', '8.8.8.8', '9.9.9.9']);
+        const hits: DiscoveredProspect[] = [];
+        let idx = 0;
+        const workers = Array.from({ length: Math.min(20, queue.length) }, async () => {
+            while (idx < queue.length) {
+                const item = queue[idx++];
+                const active = await checkDomainActiveDns(item.domain, resolver);
+                if (active && !ctx.excluded.has(item.domain)) {
+                    hits.push({
+                        domainName: item.domain,
+                        source: 'dns_variants',
+                        sourceNote: item.note,
+                        angle: 'workaround_upgrade',
+                        baseScore: 62,
+                    });
+                }
+            }
+        });
+        await Promise.all(workers);
+        await onLog('success', 'taken_tlds', `Round ${ctx.round}: found ${hits.length} new synonym/compound variant domain(s).`);
+        return hits;
+    }
+
     await onLog('info', 'taken_tlds', `Scanning registered TLDs (plus hyphen/plural variants) for "${analysis.baseName}"...`);
     const upgradeTargetTlds = new Set(['io', 'co', 'net', 'org', 'app', 'xyz', 'dev', 'tech', 'site', 'online', 'me', 'vc', 'so', 'gg']);
     const isPremiumSellTld = analysis.tld === 'com' || analysis.tld === 'ai';
@@ -305,7 +388,7 @@ async function scoutTakenTlds(analysis: DomainAnalysis, onLog: ScoutLogFn): Prom
         for (const alt of altBases) {
             for (const ext of TOP_VARIANT_TLDS) {
                 const domain = `${alt.label}.${ext}`.toLowerCase();
-                if (domain !== analysis.sellDomain) {
+                if (domain !== analysis.sellDomain && !ctx.excluded.has(domain)) {
                     queue.push({ domain, note: `${alt.note} on .${ext}` });
                 }
             }
@@ -317,7 +400,7 @@ async function scoutTakenTlds(analysis: DomainAnalysis, onLog: ScoutLogFn): Prom
             while (idx < queue.length) {
                 const item = queue[idx++];
                 const active = await checkDomainActiveDns(item.domain, resolver);
-                if (active) {
+                if (active && !ctx.excluded.has(item.domain)) {
                     hits.push({
                         domainName: item.domain,
                         source: 'dns_variants',
@@ -336,7 +419,7 @@ async function scoutTakenTlds(analysis: DomainAnalysis, onLog: ScoutLogFn): Prom
     const prospects: DiscoveredProspect[] = [];
     for (const ext of takenExtensions) {
         const domainName = `${analysis.baseName}.${ext}`.toLowerCase();
-        if (domainName === analysis.sellDomain) continue;
+        if (domainName === analysis.sellDomain || ctx.excluded.has(domainName)) continue;
         const isUpgrade = isPremiumSellTld && upgradeTargetTlds.has(ext);
         prospects.push({
             domainName,
@@ -401,25 +484,30 @@ async function checkDomainActiveDns(domain: string, resolver: dns.Resolver): Pro
     }
 }
 
-async function scoutCrtAndDnsVariants(analysis: DomainAnalysis, onLog: ScoutLogFn): Promise<DiscoveredProspect[]> {
+const WORKAROUND_PREFIXES_WAVE2 = ['the', 'hello', 'join', 'meet', 'team', 'open', 'real', 'one', 'pro', 'with'];
+const WORKAROUND_SUFFIXES_WAVE2 = ['now', 'hub', 'ly', 'ify', 'box', 'kit', 'works', 'studio', 'group', 'online', 'digital', 'systems'];
+
+async function scoutCrtAndDnsVariants(analysis: DomainAnalysis, onLog: ScoutLogFn, ctx: ScoutContext): Promise<DiscoveredProspect[]> {
     const base = analysis.baseName;
     if (base.length < 3) {
         await onLog('info', 'crt_variants', `Skipping variant scan — base name "${base}" is too short.`);
         return [];
     }
 
-    await onLog('info', 'crt_variants', `Querying crt.sh SSL logs, Common Crawl, URLScan.io, Wayback CDX & 10-TLD prefix/suffix domains for "${base}"...`);
+    const kwSlug = getCleanKeywordSlug(ctx.extraKeywords[0] || analysis.synonyms?.[0]);
+    await onLog('info', 'crt_variants', `Round ${ctx.round}: querying crt.sh SSL logs, Common Crawl, URLScan.io, Wayback CDX & Wave-${ctx.round} DNS workarounds for "${base}"...`);
     const found = new Map<string, DiscoveredProspect>();
 
     // A) crt.sh Certificate Transparency
     const crtTask = (async () => {
+        const crtTerm = ctx.round >= 2 && kwSlug.length >= 4 && kwSlug !== base ? kwSlug : base;
         const data = await fetchJsonWithTimeout<Array<{ common_name?: string; name_value?: string }>>(
-            `https://crt.sh/?q=%25${encodeURIComponent(base)}%25&output=json`,
+            `https://crt.sh/?q=%25${encodeURIComponent(crtTerm)}%25&output=json`,
             10000,
         );
         if (!Array.isArray(data)) return;
 
-        const maxRootLabelLen = base.length + 14;
+        const maxRootLabelLen = crtTerm.length + 14;
         for (const row of data) {
             const candidates = `${row.common_name || ''}\n${row.name_value || ''}`
                 .split(/[\r\n,]+/)
@@ -427,19 +515,19 @@ async function scoutCrtAndDnsVariants(analysis: DomainAnalysis, onLog: ScoutLogF
                 .filter(Boolean);
             for (const c of candidates) {
                 const root = extractRootDomain(c);
-                if (!root || root === analysis.sellDomain) continue;
+                if (!root || root === analysis.sellDomain || ctx.excluded.has(root)) continue;
                 const rootLabel = root.split('.')[0] || '';
-                if (!rootLabel.includes(base)) continue;
-                if (rootLabel === base) continue; // exact base covered by taken_tlds
+                if (!rootLabel.includes(crtTerm)) continue;
+                if (crtTerm === base && rootLabel === base) continue; // exact base covered by taken_tlds
                 if (rootLabel.length > maxRootLabelLen) continue;
                 if (!found.has(root)) {
                     found.set(root, {
                         domainName: root,
                         source: 'crt_variants',
                         sourceUrl: `https://crt.sh/?q=${encodeURIComponent(root)}`,
-                        sourceNote: `Found via SSL Certificate Transparency log containing "${base}"`,
+                        sourceNote: `Found via SSL Certificate Transparency log containing "${crtTerm}"`,
                         angle: 'workaround_upgrade',
-                        baseScore: 68,
+                        baseScore: crtTerm === base ? 68 : 60,
                     });
                 }
                 if (found.size >= 30) return;
@@ -451,8 +539,9 @@ async function scoutCrtAndDnsVariants(analysis: DomainAnalysis, onLog: ScoutLogF
     const ccTask = (async () => {
         const ccApi = await getLatestCommonCrawlApi();
         if (!ccApi) return;
+        const ccPage = Math.max(0, ctx.round - 1);
         const text = await fetchTextWithTimeout(
-            `${ccApi}?url=*${encodeURIComponent(base)}*&output=json&limit=45&filter=status:200`,
+            `${ccApi}?url=*${encodeURIComponent(base)}*&output=json&limit=45&page=${ccPage}&filter=status:200`,
             8000,
             { Accept: 'application/json' },
         );
@@ -465,7 +554,7 @@ async function scoutCrtAndDnsVariants(analysis: DomainAnalysis, onLog: ScoutLogF
             try {
                 const rec = JSON.parse(line) as { url?: string };
                 const root = extractRootDomain(rec.url);
-                if (!root || root === analysis.sellDomain) continue;
+                if (!root || root === analysis.sellDomain || ctx.excluded.has(root)) continue;
                 const rootLabel = root.split('.')[0] || '';
                 if (!rootLabel.includes(base) || rootLabel === base) continue;
                 if (rootLabel.length > maxRootLabelLen) continue;
@@ -489,106 +578,149 @@ async function scoutCrtAndDnsVariants(analysis: DomainAnalysis, onLog: ScoutLogF
     // C) URLScan.io public search (free, no key)
     const urlscanTask = (async () => {
         if (base.length < 4) return;
-        const data = await fetchJsonWithTimeout<{
-            results?: Array<{
-                page?: { domain?: string; url?: string; title?: string };
-                task?: { url?: string };
-            }>;
-        }>(
-            `https://urlscan.io/api/v1/search/?q=${encodeURIComponent(`page.domain:*${base}*`)}&size=30`,
-            8000,
-        );
-        if (!Array.isArray(data?.results)) return;
-
-        const maxRootLabelLen = base.length + 14;
-        let added = 0;
-        for (const item of data.results) {
-            if (added >= 25) break;
-            const rawUrl = item.page?.url || item.task?.url;
-            const root = extractRootDomain(item.page?.domain || rawUrl);
-            if (!root || root === analysis.sellDomain) continue;
-            const rootLabel = root.split('.')[0] || '';
-            if (!rootLabel.includes(base) || rootLabel === base) continue;
-            if (rootLabel.length > maxRootLabelLen) continue;
-            if (!found.has(root)) {
-                found.set(root, {
-                    domainName: root,
-                    source: 'urlscan',
-                    sourceUrl: rawUrl,
-                    sourceNote: `Live site on URLScan.io containing "${base}"`,
-                    companySummary: item.page?.title?.replace(/\s+/g, ' ').trim().slice(0, 220) || undefined,
-                    angle: 'workaround_upgrade',
-                    baseScore: 70,
-                });
-                added++;
-            }
+        const size = ctx.round >= 2 ? 60 : 30;
+        const scanTerms: Array<{ term: string; size: number; score: number }> = [
+            { term: base, size, score: 70 },
+        ];
+        if (ctx.round >= 2 && kwSlug.length >= 4 && kwSlug !== base) {
+            scanTerms.push({ term: kwSlug, size: 25, score: 62 });
         }
+
+        await Promise.allSettled(
+            scanTerms.map(async ({ term, size: reqSize, score }) => {
+                const data = await fetchJsonWithTimeout<{
+                    results?: Array<{
+                        page?: { domain?: string; url?: string; title?: string };
+                        task?: { url?: string };
+                    }>;
+                }>(
+                    `https://urlscan.io/api/v1/search/?q=${encodeURIComponent(`page.domain:*${term}*`)}&size=${reqSize}`,
+                    8000,
+                );
+                if (!Array.isArray(data?.results)) return;
+
+                const maxRootLabelLen = term.length + 14;
+                let added = 0;
+                for (const item of data.results) {
+                    if (added >= 25) break;
+                    const rawUrl = item.page?.url || item.task?.url;
+                    const root = extractRootDomain(item.page?.domain || rawUrl);
+                    if (!root || root === analysis.sellDomain || ctx.excluded.has(root)) continue;
+                    const rootLabel = root.split('.')[0] || '';
+                    if (!rootLabel.includes(term) || (term === base && rootLabel === base)) continue;
+                    if (rootLabel.length > maxRootLabelLen) continue;
+                    if (!found.has(root)) {
+                        found.set(root, {
+                            domainName: root,
+                            source: 'urlscan',
+                            sourceUrl: rawUrl,
+                            sourceNote: `Live site on URLScan.io containing "${term}"`,
+                            companySummary: item.page?.title?.replace(/\s+/g, ' ').trim().slice(0, 220) || undefined,
+                            angle: 'workaround_upgrade',
+                            baseScore: score,
+                        });
+                        added++;
+                    }
+                }
+            }),
+        );
     })();
 
     // D) Wayback Machine CDX API (free, no key)
     const waybackTask = (async () => {
-        if (base.length < 4) return;
+        const wbTerm = ctx.round >= 2 && kwSlug.length >= 4 && kwSlug !== base ? kwSlug : base;
+        if (wbTerm.length < 4) return;
         const data = await fetchJsonWithTimeout<string[][]>(
-            `https://web.archive.org/cdx/search/cdx?url=${encodeURIComponent(`${base}*`)}&output=json&fl=original&collapse=urlkey&limit=40&filter=statuscode:200`,
+            `https://web.archive.org/cdx/search/cdx?url=${encodeURIComponent(`${wbTerm}*`)}&output=json&fl=original&collapse=urlkey&limit=40&filter=statuscode:200`,
             8000,
         );
         if (!Array.isArray(data) || data.length <= 1) return;
 
-        const maxRootLabelLen = base.length + 14;
+        const maxRootLabelLen = wbTerm.length + 14;
         let added = 0;
         for (let i = 1; i < data.length && added < 20; i++) {
             const origUrl = data[i]?.[0];
             if (!origUrl) continue;
             const root = extractRootDomain(origUrl);
-            if (!root || root === analysis.sellDomain) continue;
+            if (!root || root === analysis.sellDomain || ctx.excluded.has(root)) continue;
             const rootLabel = root.split('.')[0] || '';
-            if (!rootLabel.includes(base) || rootLabel === base) continue;
+            if (!rootLabel.includes(wbTerm) || (wbTerm === base && rootLabel === base)) continue;
             if (rootLabel.length > maxRootLabelLen) continue;
             if (!found.has(root)) {
                 found.set(root, {
                     domainName: root,
                     source: 'wayback',
                     sourceUrl: origUrl,
-                    sourceNote: `Archived active site in Wayback Machine containing "${base}"`,
+                    sourceNote: `Archived active site in Wayback Machine containing "${wbTerm}"`,
                     angle: 'workaround_upgrade',
-                    baseScore: 63,
+                    baseScore: wbTerm === base ? 63 : 58,
                 });
                 added++;
             }
         }
     })();
 
-    // E) Parallel DNS probing for common startup prefix/suffix workarounds across 10 TLDs
+    // E) Parallel DNS probing — wave changes by round so Round 2+ tests fresh domains
     const dnsTask = (async () => {
         const resolver = new dns.Resolver({ timeout: 1200, tries: 1 });
         resolver.setServers(['1.1.1.1', '8.8.8.8', '9.9.9.9']);
 
         const candidates: Array<{ domain: string; label: string }> = [];
-        for (const tld of WORKAROUND_TLDS) {
-            for (const p of WORKAROUND_PREFIXES) {
-                candidates.push({ domain: `${p}${base}.${tld}`, label: `prefix "${p}-"` });
+        if (ctx.round === 1) {
+            for (const tld of WORKAROUND_TLDS) {
+                for (const p of WORKAROUND_PREFIXES) {
+                    candidates.push({ domain: `${p}${base}.${tld}`, label: `prefix "${p}-"` });
+                }
+                for (const s of WORKAROUND_SUFFIXES) {
+                    if (s === tld) continue; // avoid acmeai.ai style redundancy
+                    candidates.push({ domain: `${base}${s}.${tld}`, label: `suffix "-${s}"` });
+                }
             }
-            for (const s of WORKAROUND_SUFFIXES) {
-                if (s === tld) continue; // avoid acmeai.ai style redundancy
-                candidates.push({ domain: `${base}${s}.${tld}`, label: `suffix "-${s}"` });
+        } else if (ctx.round === 2) {
+            for (const tld of WORKAROUND_TLDS) {
+                for (const p of WORKAROUND_PREFIXES_WAVE2) {
+                    candidates.push({ domain: `${p}${base}.${tld}`, label: `wave-2 prefix "${p}-"` });
+                }
+                for (const s of WORKAROUND_SUFFIXES_WAVE2) {
+                    if (s === tld) continue;
+                    candidates.push({ domain: `${base}${s}.${tld}`, label: `wave-2 suffix "-${s}"` });
+                }
+            }
+        } else {
+            const wave3Tlds = ['com', 'io', 'ai', 'co', 'app'];
+            if (analysis.tokens.length >= 2) {
+                const reversed = `${analysis.tokens[1]}${analysis.tokens[0]}`;
+                for (const tld of wave3Tlds) {
+                    candidates.push({ domain: `${reversed}.${tld}`, label: `reversed tokens "${reversed}"` });
+                }
+            }
+            const syns = Array.from(new Set([...ctx.extraKeywords, ...(analysis.synonyms || [])]))
+                .map(s => getCleanKeywordSlug(s))
+                .filter(s => s.length >= 3 && s.length <= 12 && s !== base)
+                .slice(0, 3);
+            for (const syn of syns) {
+                for (const tld of wave3Tlds) {
+                    candidates.push({ domain: `${syn}${base}.${tld}`, label: `synonym prefix "${syn}-"` });
+                    candidates.push({ domain: `${base}${syn}.${tld}`, label: `synonym suffix "-${syn}"` });
+                }
             }
         }
 
-        const unique = candidates.filter(c => c.domain !== analysis.sellDomain);
+        const unique = candidates.filter(c => c.domain !== analysis.sellDomain && !ctx.excluded.has(c.domain));
         const CONCURRENCY = 25;
         let idx = 0;
         const workers = Array.from({ length: Math.min(CONCURRENCY, unique.length) }, async () => {
             while (idx < unique.length) {
                 const item = unique[idx++];
-                if (found.has(item.domain)) continue;
+                if (found.has(item.domain) || ctx.excluded.has(item.domain)) continue;
                 const active = await checkDomainActiveDns(item.domain, resolver);
-                if (active && !found.has(item.domain)) {
+                if (active && !found.has(item.domain) && !ctx.excluded.has(item.domain)) {
                     found.set(item.domain, {
                         domainName: item.domain,
                         source: 'dns_variants',
                         sourceNote: `Active workaround domain (${item.label})`,
                         angle: 'workaround_upgrade',
-                        baseScore: 68,
+                        baseScore: ctx.round === 1 ? 68 : 64,
                     });
                 }
             }
@@ -598,16 +730,21 @@ async function scoutCrtAndDnsVariants(analysis: DomainAnalysis, onLog: ScoutLogF
 
     await Promise.allSettled([crtTask, ccTask, urlscanTask, waybackTask, dnsTask]);
     const list = Array.from(found.values());
-    await onLog('success', 'crt_variants', `Found ${list.length} SSL/Common Crawl/URLScan/Wayback/DNS workaround candidates.`);
+    await onLog('success', 'crt_variants', `Round ${ctx.round}: found ${list.length} new SSL/Common Crawl/URLScan/Wayback/DNS workaround candidates.`);
     return list;
 }
 
 // ---------------------------------------------------------------------------
 // Scout 3: GitHub Repos + Owner Profile Enrichment + npm + PyPI + Crates.io
 // ---------------------------------------------------------------------------
-async function scoutGithubAndNpm(analysis: DomainAnalysis, onLog: ScoutLogFn): Promise<DiscoveredProspect[]> {
+async function scoutGithubAndNpm(analysis: DomainAnalysis, onLog: ScoutLogFn, ctx: ScoutContext): Promise<DiscoveredProspect[]> {
     const query = analysis.spacedPhrase || analysis.baseName;
-    await onLog('info', 'github', `Searching GitHub (with owner profiles), npm, PyPI, Crates.io, RubyGems & NuGet for "${query}"...`);
+    const roundQuery =
+        ctx.round >= 2 && ctx.extraKeywords.length > 0
+            ? ctx.extraKeywords[(ctx.round - 2) % ctx.extraKeywords.length]
+            : query;
+    const pkgQuery = ctx.round >= 2 ? roundQuery : query;
+    await onLog('info', 'github', `Round ${ctx.round}: searching GitHub, npm, PyPI, Crates.io, RubyGems & NuGet for "${query}"${roundQuery !== query ? ` + "${roundQuery}"` : ''}...`);
     const found = new Map<string, DiscoveredProspect>();
 
     const ghHeaders: Record<string, string> = { Accept: 'application/vnd.github+json' };
@@ -615,7 +752,7 @@ async function scoutGithubAndNpm(analysis: DomainAnalysis, onLog: ScoutLogFn): P
         ghHeaders.Authorization = `Bearer ${process.env.GITHUB_TOKEN.trim()}`;
     }
 
-    const ghTask = (async () => {
+    const fetchGhRepos = async (searchTerm: string, page: number) => {
         const data = await fetchJsonWithTimeout<{
             items?: Array<{
                 full_name?: string;
@@ -627,7 +764,7 @@ async function scoutGithubAndNpm(analysis: DomainAnalysis, onLog: ScoutLogFn): P
                 owner?: { login?: string };
             }>;
         }>(
-            `https://api.github.com/search/repositories?q=${encodeURIComponent(query)}+in:name,description&sort=stars&per_page=15`,
+            `https://api.github.com/search/repositories?q=${encodeURIComponent(searchTerm)}+in:name,description&sort=stars&per_page=15&page=${page}`,
             8000,
             ghHeaders,
         );
@@ -641,7 +778,7 @@ async function scoutGithubAndNpm(analysis: DomainAnalysis, onLog: ScoutLogFn): P
                 ownerLogins.push(login);
             }
             const root = extractRootDomain(repo.homepage);
-            if (!root || root === analysis.sellDomain) continue;
+            if (!root || root === analysis.sellDomain || ctx.excluded.has(root)) continue;
             if (login) ownerToRoot.set(login, root);
             const repoName = (repo.name || '').toLowerCase();
             const isExact = repoName === analysis.baseName || root.split('.')[0] === analysis.baseName;
@@ -679,10 +816,10 @@ async function scoutGithubAndNpm(analysis: DomainAnalysis, onLog: ScoutLogFn): P
                 const email = typeof profile.email === 'string' && profile.email.includes('@')
                     ? profile.email.trim().toLowerCase()
                     : '';
-                const targetRoot = (blogRoot && blogRoot !== analysis.sellDomain)
+                const targetRoot = (blogRoot && blogRoot !== analysis.sellDomain && !ctx.excluded.has(blogRoot))
                     ? blogRoot
                     : ownerToRoot.get(login);
-                if (!targetRoot) return;
+                if (!targetRoot || ctx.excluded.has(targetRoot)) return;
                 const existing = found.get(targetRoot);
                 if (existing) {
                     if (email) {
@@ -690,7 +827,7 @@ async function scoutGithubAndNpm(analysis: DomainAnalysis, onLog: ScoutLogFn): P
                     }
                     if (!existing.companyName && profile.name) existing.companyName = profile.name;
                     if (!existing.companySummary && profile.bio) existing.companySummary = profile.bio.slice(0, 220);
-                } else if (blogRoot && blogRoot !== analysis.sellDomain) {
+                } else if (blogRoot && blogRoot !== analysis.sellDomain && !ctx.excluded.has(blogRoot)) {
                     found.set(blogRoot, {
                         domainName: blogRoot,
                         source: 'github',
@@ -705,43 +842,56 @@ async function scoutGithubAndNpm(analysis: DomainAnalysis, onLog: ScoutLogFn): P
                 }
             }),
         );
-    })();
+    };
+
+    const ghTask = Promise.allSettled([
+        fetchGhRepos(query, ctx.round),
+        ...(ctx.round >= 2 && roundQuery !== query ? [fetchGhRepos(roundQuery, 1)] : []),
+    ]);
 
     const npmTask = (async () => {
-        const data = await fetchJsonWithTimeout<{
-            objects?: Array<{
-                package?: {
-                    name?: string;
-                    description?: string;
-                    links?: { homepage?: string; npm?: string };
-                };
-            }>;
-        }>(
-            `https://registry.npmjs.org/-/v1/search?text=${encodeURIComponent(query)}&size=10`,
-            8000,
-        );
-        if (!Array.isArray(data?.objects)) return;
+        const npmFrom = (ctx.round - 1) * 10;
+        const npmUrls = [
+            `https://registry.npmjs.org/-/v1/search?text=${encodeURIComponent(query)}&size=10&from=${npmFrom}`,
+            ...(ctx.round >= 2 && roundQuery !== query
+                ? [`https://registry.npmjs.org/-/v1/search?text=${encodeURIComponent(roundQuery)}&size=10&from=0`]
+                : []),
+        ];
+        await Promise.allSettled(
+            npmUrls.map(async (url) => {
+                const data = await fetchJsonWithTimeout<{
+                    objects?: Array<{
+                        package?: {
+                            name?: string;
+                            description?: string;
+                            links?: { homepage?: string; npm?: string };
+                        };
+                    }>;
+                }>(url, 8000);
+                if (!Array.isArray(data?.objects)) return;
 
-        for (const obj of data.objects) {
-            const pkg = obj.package;
-            if (!pkg) continue;
-            const root = extractRootDomain(pkg.links?.homepage);
-            if (!root || root === analysis.sellDomain) continue;
-            const pkgName = (pkg.name || '').toLowerCase();
-            const isExact = pkgName === analysis.baseName || root.split('.')[0] === analysis.baseName;
-            if (!found.has(root)) {
-                found.set(root, {
-                    domainName: root,
-                    source: 'npm_pypi',
-                    sourceUrl: pkg.links?.npm || undefined,
-                    sourceNote: `npm package "${pkg.name}"`,
-                    companyName: pkg.name || undefined,
-                    companySummary: pkg.description ? pkg.description.slice(0, 220) : undefined,
-                    angle: 'product_match',
-                    baseScore: isExact ? 66 : 58,
-                });
-            }
-        }
+                for (const obj of data.objects) {
+                    const pkg = obj.package;
+                    if (!pkg) continue;
+                    const root = extractRootDomain(pkg.links?.homepage);
+                    if (!root || root === analysis.sellDomain || ctx.excluded.has(root)) continue;
+                    const pkgName = (pkg.name || '').toLowerCase();
+                    const isExact = pkgName === analysis.baseName || root.split('.')[0] === analysis.baseName;
+                    if (!found.has(root)) {
+                        found.set(root, {
+                            domainName: root,
+                            source: 'npm_pypi',
+                            sourceUrl: pkg.links?.npm || undefined,
+                            sourceNote: `npm package "${pkg.name}"`,
+                            companyName: pkg.name || undefined,
+                            companySummary: pkg.description ? pkg.description.slice(0, 220) : undefined,
+                            angle: 'product_match',
+                            baseScore: isExact ? 66 : 58,
+                        });
+                    }
+                }
+            }),
+        );
     })();
 
     // Crates.io Rust packages (free, no key)
@@ -754,13 +904,13 @@ async function scoutGithubAndNpm(analysis: DomainAnalysis, onLog: ScoutLogFn): P
                 documentation?: string;
             }>;
         }>(
-            `https://crates.io/api/v1/crates?q=${encodeURIComponent(query)}&per_page=10`,
+            `https://crates.io/api/v1/crates?q=${encodeURIComponent(pkgQuery)}&per_page=10&page=${ctx.round}`,
             7000,
         );
         if (!Array.isArray(data?.crates)) return;
         for (const crate of data.crates) {
             const root = extractRootDomain(crate.homepage || crate.documentation);
-            if (!root || root === analysis.sellDomain || found.has(root)) continue;
+            if (!root || root === analysis.sellDomain || ctx.excluded.has(root) || found.has(root)) continue;
             found.set(root, {
                 domainName: root,
                 source: 'npm_pypi',
@@ -775,10 +925,16 @@ async function scoutGithubAndNpm(analysis: DomainAnalysis, onLog: ScoutLogFn): P
     })();
 
     // PyPI exact/hyphenated package lookup (free, no key)
-    const pypiNames = Array.from(new Set([
-        analysis.baseName,
-        ...(analysis.tokens.length >= 2 ? [analysis.tokens.join('-')] : []),
-    ])).filter(n => n.length >= 3);
+    const pypiNames = ctx.round === 1
+        ? Array.from(new Set([
+            analysis.baseName,
+            ...(analysis.tokens.length >= 2 ? [analysis.tokens.join('-')] : []),
+        ])).filter(n => n.length >= 3)
+        : Array.from(new Set([...ctx.extraKeywords, ...(analysis.synonyms || [])]))
+            .map(s => s.toLowerCase().replace(/[^a-z0-9-]/g, ''))
+            .filter(n => n.length >= 3 && n !== analysis.baseName)
+            .slice(0, 4);
+
     const pypiTask = Promise.allSettled(
         pypiNames.map(async (pkgName) => {
             const data = await fetchJsonWithTimeout<{
@@ -799,7 +955,7 @@ async function scoutGithubAndNpm(analysis: DomainAnalysis, onLog: ScoutLogFn): P
             if (!info) return;
             const homepage = info.home_page || info.project_urls?.Homepage || info.project_urls?.homepage || info.project_urls?.Website;
             const root = extractRootDomain(homepage);
-            if (!root || root === analysis.sellDomain) return;
+            if (!root || root === analysis.sellDomain || ctx.excluded.has(root)) return;
             const emailMatch = (info.author_email || '').match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
             const email = emailMatch ? emailMatch[0].toLowerCase() : '';
             if (!found.has(root)) {
@@ -827,13 +983,13 @@ async function scoutGithubAndNpm(analysis: DomainAnalysis, onLog: ScoutLogFn): P
             documentation_uri?: string;
             project_uri?: string;
         }>>(
-            `https://rubygems.org/api/v1/search.json?query=${encodeURIComponent(query)}&page=1`,
+            `https://rubygems.org/api/v1/search.json?query=${encodeURIComponent(pkgQuery)}&page=${ctx.round}`,
             7000,
         );
         if (!Array.isArray(data)) return;
         for (const gem of data.slice(0, 12)) {
             const root = extractRootDomain(gem.homepage_uri || gem.documentation_uri);
-            if (!root || root === analysis.sellDomain || found.has(root)) continue;
+            if (!root || root === analysis.sellDomain || ctx.excluded.has(root) || found.has(root)) continue;
             const gemName = (gem.name || '').toLowerCase();
             const isExact = gemName === analysis.baseName || root.split('.')[0] === analysis.baseName;
             found.set(root, {
@@ -851,6 +1007,7 @@ async function scoutGithubAndNpm(analysis: DomainAnalysis, onLog: ScoutLogFn): P
 
     // NuGet .NET packages (free, no key)
     const nugetTask = (async () => {
+        const nugetSkip = (ctx.round - 1) * 10;
         const data = await fetchJsonWithTimeout<{
             data?: Array<{
                 id?: string;
@@ -860,13 +1017,13 @@ async function scoutGithubAndNpm(analysis: DomainAnalysis, onLog: ScoutLogFn): P
                 authors?: string[];
             }>;
         }>(
-            `https://azuresearch-usnc.nuget.org/query?q=${encodeURIComponent(query)}&take=10`,
+            `https://azuresearch-usnc.nuget.org/query?q=${encodeURIComponent(pkgQuery)}&take=10&skip=${nugetSkip}`,
             7000,
         );
         if (!Array.isArray(data?.data)) return;
         for (const pkg of data.data) {
             const root = extractRootDomain(pkg.projectUrl);
-            if (!root || root === analysis.sellDomain || found.has(root)) continue;
+            if (!root || root === analysis.sellDomain || ctx.excluded.has(root) || found.has(root)) continue;
             const pkgId = (pkg.id || '').toLowerCase();
             const isExact = pkgId === analysis.baseName || root.split('.')[0] === analysis.baseName;
             found.set(root, {
@@ -884,7 +1041,7 @@ async function scoutGithubAndNpm(analysis: DomainAnalysis, onLog: ScoutLogFn): P
 
     await Promise.allSettled([ghTask, npmTask, cratesTask, pypiTask, rubyGemsTask, nugetTask]);
     const list = Array.from(found.values());
-    await onLog('success', 'github', `Found ${list.length} active project domains from GitHub, npm, PyPI, Crates.io, RubyGems & NuGet.`);
+    await onLog('success', 'github', `Round ${ctx.round}: found ${list.length} new project domains from GitHub, npm, PyPI, Crates.io, RubyGems & NuGet.`);
     return list;
 }
 
@@ -962,13 +1119,20 @@ async function getYcCompanies(): Promise<YcCompanySlim[]> {
     return ycFetchInFlight;
 }
 
-async function scoutHackerNews(analysis: DomainAnalysis, onLog: ScoutLogFn): Promise<DiscoveredProspect[]> {
-    const queries = Array.from(new Set([analysis.spacedPhrase, analysis.baseName].filter(q => q && q.length >= 2)));
-    await onLog('info', 'hackernews', `Searching HN launches/stories & Y Combinator startups for ${queries.map(q => `"${q}"`).join(', ')}...`);
+async function scoutHackerNews(analysis: DomainAnalysis, onLog: ScoutLogFn, ctx: ScoutContext): Promise<DiscoveredProspect[]> {
+    const baseQueries = Array.from(new Set([analysis.spacedPhrase, analysis.baseName].filter(q => q && q.length >= 2)));
+    const kwQuery = ctx.round >= 2 ? ctx.extraKeywords[0] : undefined;
+    const queries = Array.from(new Set([
+        ...baseQueries,
+        ...(kwQuery && kwQuery.length >= 3 ? [kwQuery] : []),
+    ]));
+    await onLog('info', 'hackernews', `Round ${ctx.round}: searching HN launches/stories & Y Combinator startups for ${queries.map(q => `"${q}"`).join(', ')}...`);
     const found = new Map<string, DiscoveredProspect>();
 
+    const hnPage = Math.max(0, ctx.round - 1);
     const showHnTask = Promise.allSettled(
         queries.map(async (q) => {
+            const page = kwQuery && q === kwQuery ? 0 : hnPage;
             const data = await fetchJsonWithTimeout<{
                 hits?: Array<{
                     objectID?: string;
@@ -977,14 +1141,14 @@ async function scoutHackerNews(analysis: DomainAnalysis, onLog: ScoutLogFn): Pro
                     points?: number;
                 }>;
             }>(
-                `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(q)}&tags=show_hn&hitsPerPage=15`,
+                `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(q)}&tags=show_hn&hitsPerPage=15&page=${page}`,
                 8000,
             );
             if (!Array.isArray(data?.hits)) return;
 
             for (const hit of data.hits) {
                 const root = extractRootDomain(hit.url);
-                if (!root || root === analysis.sellDomain) continue;
+                if (!root || root === analysis.sellDomain || ctx.excluded.has(root)) continue;
                 if (!found.has(root)) {
                     const cleanTitle = (hit.title || '').replace(/^Show HN:\s*/i, '').trim();
                     found.set(root, {
@@ -1003,35 +1167,43 @@ async function scoutHackerNews(analysis: DomainAnalysis, onLog: ScoutLogFn): Pro
     );
 
     const hnStoryTask = (async () => {
-        if (!queries[0]) return;
-        const data = await fetchJsonWithTimeout<{
-            hits?: Array<{
-                objectID?: string;
-                title?: string;
-                url?: string;
-                points?: number;
-            }>;
-        }>(
-            `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(queries[0])}&tags=story&numericFilters=points%3E5&hitsPerPage=15`,
-            8000,
-        );
-        if (!Array.isArray(data?.hits)) return;
-
-        for (const hit of data.hits) {
-            const root = extractRootDomain(hit.url);
-            if (!root || root === analysis.sellDomain || found.has(root)) continue;
-            const cleanTitle = (hit.title || '').trim();
-            found.set(root, {
-                domainName: root,
-                source: 'hackernews',
-                sourceUrl: hit.objectID ? `https://news.ycombinator.com/item?id=${hit.objectID}` : undefined,
-                sourceNote: `HN launch/story (${hit.points || 0} pts)`,
-                companyName: cleanTitle.split(/[–—:-]/)[0]?.trim().slice(0, 60) || undefined,
-                companySummary: cleanTitle.slice(0, 220) || undefined,
-                angle: 'product_match',
-                baseScore: 55,
-            });
+        const storyQueries: Array<{ q: string; page: number }> = [];
+        if (baseQueries[0]) storyQueries.push({ q: baseQueries[0], page: hnPage });
+        if (kwQuery && kwQuery.length >= 3 && kwQuery !== baseQueries[0]) {
+            storyQueries.push({ q: kwQuery, page: 0 });
         }
+        await Promise.allSettled(
+            storyQueries.map(async ({ q, page }) => {
+                const data = await fetchJsonWithTimeout<{
+                    hits?: Array<{
+                        objectID?: string;
+                        title?: string;
+                        url?: string;
+                        points?: number;
+                    }>;
+                }>(
+                    `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(q)}&tags=story&numericFilters=points%3E5&hitsPerPage=15&page=${page}`,
+                    8000,
+                );
+                if (!Array.isArray(data?.hits)) return;
+
+                for (const hit of data.hits) {
+                    const root = extractRootDomain(hit.url);
+                    if (!root || root === analysis.sellDomain || ctx.excluded.has(root) || found.has(root)) continue;
+                    const cleanTitle = (hit.title || '').trim();
+                    found.set(root, {
+                        domainName: root,
+                        source: 'hackernews',
+                        sourceUrl: hit.objectID ? `https://news.ycombinator.com/item?id=${hit.objectID}` : undefined,
+                        sourceNote: `HN launch/story (${hit.points || 0} pts)`,
+                        companyName: cleanTitle.split(/[–—:-]/)[0]?.trim().slice(0, 60) || undefined,
+                        companySummary: cleanTitle.slice(0, 220) || undefined,
+                        angle: 'product_match',
+                        baseScore: 55,
+                    });
+                }
+            }),
+        );
     })();
 
     const ycTask = (async () => {
@@ -1041,10 +1213,17 @@ async function scoutHackerNews(analysis: DomainAnalysis, onLog: ScoutLogFn): Pro
         const base = analysis.baseName.toLowerCase();
         const phraseLower = (analysis.spacedPhrase || analysis.baseName).toLowerCase().trim();
         const sigTokens = analysis.tokens.map(t => t.toLowerCase()).filter(t => t.length >= 3);
+        const adjacentTerms = ctx.round >= 2
+            ? Array.from(new Set([
+                ...ctx.extraKeywords,
+                ...(analysis.synonyms || []),
+                ...(analysis.industry || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !['brand', 'digital', 'commercial', 'short', 'acronym', 'tech', 'technology'].includes(w)),
+            ].map(t => t.trim().toLowerCase()).filter(t => t.length >= 3)))
+            : [];
 
         const matches: Array<{ company: YcCompanySlim; score: number; angle: ProspectAngle }> = [];
         for (const c of companies) {
-            if (c.rootDomain === analysis.sellDomain) continue;
+            if (c.rootDomain === analysis.sellDomain || ctx.excluded.has(c.rootDomain)) continue;
             const rootLabel = c.rootDomain.split('.')[0] || '';
             const isExactOrBrand =
                 c.nameNorm === base ||
@@ -1058,13 +1237,17 @@ async function scoutHackerNews(analysis: DomainAnalysis, onLog: ScoutLogFn): Pro
             const isTokenMatch = sigTokens.length >= 2 && sigTokens.every(tok => c.searchBlob.includes(tok));
             if (isPhraseMatch || isTokenMatch) {
                 matches.push({ company: c, score: 65, angle: 'keyword_match' });
+                continue;
+            }
+            if (ctx.round >= 2 && adjacentTerms.length > 0 && adjacentTerms.some(term => c.searchBlob.includes(term))) {
+                matches.push({ company: c, score: 62, angle: 'keyword_match' });
             }
         }
 
         matches.sort((a, b) => b.score - a.score);
         for (const m of matches.slice(0, 15)) {
             const c = m.company;
-            if (found.has(c.rootDomain)) continue;
+            if (found.has(c.rootDomain) || ctx.excluded.has(c.rootDomain)) continue;
             found.set(c.rootDomain, {
                 domainName: c.rootDomain,
                 source: 'yc_startups',
@@ -1081,91 +1264,100 @@ async function scoutHackerNews(analysis: DomainAnalysis, onLog: ScoutLogFn): Pro
     await Promise.allSettled([showHnTask, hnStoryTask, ycTask]);
 
     const list = Array.from(found.values());
-    await onLog('success', 'hackernews', `Found ${list.length} startup domains from Hacker News & Y Combinator.`);
+    await onLog('success', 'hackernews', `Round ${ctx.round}: found ${list.length} new startup domains from Hacker News & Y Combinator.`);
     return list;
 }
 
 // ---------------------------------------------------------------------------
 // Scout 5: Apple App Store & Podcasts (iTunes Search API)
 // ---------------------------------------------------------------------------
-async function scoutAppStore(analysis: DomainAnalysis, onLog: ScoutLogFn): Promise<DiscoveredProspect[]> {
+async function scoutAppStore(analysis: DomainAnalysis, onLog: ScoutLogFn, ctx: ScoutContext): Promise<DiscoveredProspect[]> {
     const query = analysis.spacedPhrase || analysis.baseName;
-    await onLog('info', 'appstore', `Searching Apple App Store apps & Podcasts for "${query}"...`);
+    const kwQuery = ctx.round >= 2 ? ctx.extraKeywords[0] : undefined;
+    const appQueries: Array<{ term: string; offset: number }> = [
+        { term: query, offset: (ctx.round - 1) * 15 },
+        ...(kwQuery && kwQuery.length >= 3 && kwQuery !== query ? [{ term: kwQuery, offset: 0 }] : []),
+    ];
+    await onLog('info', 'appstore', `Round ${ctx.round}: searching Apple App Store apps & Podcasts for "${query}"${kwQuery ? ` + "${kwQuery}"` : ''}...`);
     const found = new Map<string, DiscoveredProspect>();
 
-    const appsTask = (async () => {
-        const data = await fetchJsonWithTimeout<{
-            results?: Array<{
-                trackName?: string;
-                artistName?: string;
-                description?: string;
-                sellerUrl?: string;
-                trackViewUrl?: string;
-            }>;
-        }>(
-            `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=software&limit=15`,
-            8000,
-        );
+    const appsTask = Promise.allSettled(
+        appQueries.map(async ({ term, offset }) => {
+            const data = await fetchJsonWithTimeout<{
+                results?: Array<{
+                    trackName?: string;
+                    artistName?: string;
+                    description?: string;
+                    sellerUrl?: string;
+                    trackViewUrl?: string;
+                }>;
+            }>(
+                `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=software&limit=15&offset=${offset}`,
+                8000,
+            );
 
-        if (Array.isArray(data?.results)) {
-            for (const app of data.results) {
-                const root = extractRootDomain(app.sellerUrl);
-                if (!root || root === analysis.sellDomain) continue;
-                if (!found.has(root)) {
+            if (Array.isArray(data?.results)) {
+                for (const app of data.results) {
+                    const root = extractRootDomain(app.sellerUrl);
+                    if (!root || root === analysis.sellDomain || ctx.excluded.has(root)) continue;
+                    if (!found.has(root)) {
+                        found.set(root, {
+                            domainName: root,
+                            source: 'appstore',
+                            sourceUrl: app.trackViewUrl || undefined,
+                            sourceNote: `App Store app "${app.trackName}" by ${app.artistName || 'developer'}`,
+                            companyName: app.artistName || app.trackName || undefined,
+                            companySummary: app.description ? app.description.replace(/\s+/g, ' ').slice(0, 220) : undefined,
+                            angle: 'product_match',
+                            baseScore: 60,
+                        });
+                    }
+                }
+            }
+        }),
+    );
+
+    const podcastsTask = Promise.allSettled(
+        appQueries.map(async ({ term, offset }) => {
+            const data = await fetchJsonWithTimeout<{
+                results?: Array<{
+                    collectionName?: string;
+                    trackName?: string;
+                    artistName?: string;
+                    feedUrl?: string;
+                    collectionViewUrl?: string;
+                    trackViewUrl?: string;
+                    primaryGenreName?: string;
+                }>;
+            }>(
+                `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=podcast&limit=12&offset=${offset}`,
+                8000,
+            );
+
+            if (Array.isArray(data?.results)) {
+                for (const pod of data.results) {
+                    const root = extractRootDomain(pod.feedUrl);
+                    if (!root || root === analysis.sellDomain || ctx.excluded.has(root) || found.has(root)) continue;
+                    const title = pod.collectionName || pod.trackName;
                     found.set(root, {
                         domainName: root,
-                        source: 'appstore',
-                        sourceUrl: app.trackViewUrl || undefined,
-                        sourceNote: `App Store app "${app.trackName}" by ${app.artistName || 'developer'}`,
-                        companyName: app.artistName || app.trackName || undefined,
-                        companySummary: app.description ? app.description.replace(/\s+/g, ' ').slice(0, 220) : undefined,
+                        source: 'podcasts',
+                        sourceUrl: pod.collectionViewUrl || pod.trackViewUrl || undefined,
+                        sourceNote: `Apple Podcast "${title}" by ${pod.artistName || 'creator'}`,
+                        companyName: pod.artistName || title || undefined,
+                        companySummary: pod.primaryGenreName ? `Podcast · ${pod.primaryGenreName}` : undefined,
                         angle: 'product_match',
-                        baseScore: 60,
+                        baseScore: 59,
                     });
                 }
             }
-        }
-    })();
-
-    const podcastsTask = (async () => {
-        const data = await fetchJsonWithTimeout<{
-            results?: Array<{
-                collectionName?: string;
-                trackName?: string;
-                artistName?: string;
-                feedUrl?: string;
-                collectionViewUrl?: string;
-                trackViewUrl?: string;
-                primaryGenreName?: string;
-            }>;
-        }>(
-            `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=podcast&limit=12`,
-            8000,
-        );
-
-        if (Array.isArray(data?.results)) {
-            for (const pod of data.results) {
-                const root = extractRootDomain(pod.feedUrl);
-                if (!root || root === analysis.sellDomain || found.has(root)) continue;
-                const title = pod.collectionName || pod.trackName;
-                found.set(root, {
-                    domainName: root,
-                    source: 'podcasts',
-                    sourceUrl: pod.collectionViewUrl || pod.trackViewUrl || undefined,
-                    sourceNote: `Apple Podcast "${title}" by ${pod.artistName || 'creator'}`,
-                    companyName: pod.artistName || title || undefined,
-                    companySummary: pod.primaryGenreName ? `Podcast · ${pod.primaryGenreName}` : undefined,
-                    angle: 'product_match',
-                    baseScore: 59,
-                });
-            }
-        }
-    })();
+        }),
+    );
 
     await Promise.allSettled([appsTask, podcastsTask]);
 
     const list = Array.from(found.values());
-    await onLog('success', 'appstore', `Found ${list.length} domains from App Store & Apple Podcasts.`);
+    await onLog('success', 'appstore', `Round ${ctx.round}: found ${list.length} new domains from App Store & Apple Podcasts.`);
     return list;
 }
 
@@ -1196,15 +1388,18 @@ function parseDuckDuckGoResults(html: string): Array<{ url: string; title: strin
     return results;
 }
 
-async function scoutWebAndCorporate(analysis: DomainAnalysis, onLog: ScoutLogFn): Promise<DiscoveredProspect[]> {
-    const queries = (analysis.searchQueries || []).slice(0, 2);
+async function scoutWebAndCorporate(analysis: DomainAnalysis, onLog: ScoutLogFn, ctx: ScoutContext): Promise<DiscoveredProspect[]> {
+    const queries = ctx.round >= 2
+        ? (ctx.extraQueries.length > 0 ? ctx.extraQueries.slice(0, 3) : (analysis.searchQueries || []).slice(2, 4))
+        : (analysis.searchQueries || []).slice(0, 2);
     const phrase = analysis.spacedPhrase || analysis.baseName;
-    await onLog('info', 'web_keywords', `Scanning web search, Dev.to blogs, Wikidata & GLEIF corporate registry for "${phrase}"...`);
+    const wikiPhrase = ctx.round >= 2 && ctx.extraKeywords[0] ? ctx.extraKeywords[0] : phrase;
+    await onLog('info', 'web_keywords', `Round ${ctx.round}: scanning web search, Dev.to blogs, Wikidata & GLEIF corporate registry (${queries.length} fresh queries)...`);
     const found = new Map<string, DiscoveredProspect>();
 
     const addWebHit = (url: string | undefined, note: string, name?: string, summary?: string, source: ProspectSource = 'web_keywords') => {
         const root = extractRootDomain(url);
-        if (!root || root === analysis.sellDomain || found.has(root)) return;
+        if (!root || root === analysis.sellDomain || ctx.excluded.has(root) || found.has(root)) return;
         const brandInDomain = root.split('.')[0]?.includes(analysis.baseName);
         found.set(root, {
             domainName: root,
@@ -1254,27 +1449,34 @@ async function scoutWebAndCorporate(analysis: DomainAnalysis, onLog: ScoutLogFn)
 
     // C) Dev.to external canonical blogs (free, no key)
     const devToTask = (async () => {
-        const tag = analysis.baseName.toLowerCase().replace(/[^a-z0-9]/g, '');
-        if (tag.length < 3) return;
-        const articles = await fetchJsonWithTimeout<Array<{
-            title?: string;
-            description?: string;
-            canonical_url?: string;
-        }>>(
-            `https://dev.to/api/articles?tag=${encodeURIComponent(tag)}&per_page=15`,
-            7000,
+        const baseTag = analysis.baseName.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const kwTag = ctx.round >= 2 ? getCleanKeywordSlug(ctx.extraKeywords[0]) : '';
+        const tags: Array<{ tag: string; page: number }> = [];
+        if (baseTag.length >= 3) tags.push({ tag: baseTag, page: ctx.round });
+        if (kwTag.length >= 3 && kwTag !== baseTag) tags.push({ tag: kwTag, page: 1 });
+        await Promise.allSettled(
+            tags.map(async ({ tag, page }) => {
+                const articles = await fetchJsonWithTimeout<Array<{
+                    title?: string;
+                    description?: string;
+                    canonical_url?: string;
+                }>>(
+                    `https://dev.to/api/articles?tag=${encodeURIComponent(tag)}&per_page=15&page=${page}`,
+                    7000,
+                );
+                if (!Array.isArray(articles)) return;
+                for (const art of articles) {
+                    if (!art.canonical_url) continue;
+                    addWebHit(
+                        art.canonical_url,
+                        `Dev.to canonical blog (#${tag})`,
+                        art.title?.split(/[|—–-]/)[0]?.trim(),
+                        art.description || art.title,
+                        'web_keywords',
+                    );
+                }
+            }),
         );
-        if (!Array.isArray(articles)) return;
-        for (const art of articles) {
-            if (!art.canonical_url) continue;
-            addWebHit(
-                art.canonical_url,
-                `Dev.to canonical blog (#${tag})`,
-                art.title?.split(/[|—–-]/)[0]?.trim(),
-                art.description || art.title,
-                'web_keywords',
-            );
-        }
     })();
 
     // D) Wikidata official websites (P856)
@@ -1282,7 +1484,7 @@ async function scoutWebAndCorporate(analysis: DomainAnalysis, onLog: ScoutLogFn)
         const search = await fetchJsonWithTimeout<{
             search?: Array<{ id?: string; label?: string; description?: string }>;
         }>(
-            `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(phrase)}&language=en&format=json&limit=5`,
+            `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(wikiPhrase)}&language=en&format=json&limit=5`,
             7000,
         );
         const ids = (search?.search || []).map(s => s.id).filter(Boolean) as string[];
@@ -1311,7 +1513,7 @@ async function scoutWebAndCorporate(analysis: DomainAnalysis, onLog: ScoutLogFn)
         }
     })();
 
-    // D) GLEIF Global LEI Corporate Registry (logs legal entity signals; enriches matched names)
+    // E) GLEIF Global LEI Corporate Registry (logs legal entity signals; enriches matched names)
     let gleifMatches: string[] = [];
     const gleifTask = (async () => {
         const data = await fetchJsonWithTimeout<{
@@ -1324,7 +1526,7 @@ async function scoutWebAndCorporate(analysis: DomainAnalysis, onLog: ScoutLogFn)
                 };
             }>;
         }>(
-            `https://api.gleif.org/api/v1/lei-records?filter[entity.legalName]=${encodeURIComponent(phrase)}&page[size]=5`,
+            `https://api.gleif.org/api/v1/lei-records?filter[entity.legalName]=${encodeURIComponent(wikiPhrase)}&page[size]=5`,
             7000,
         );
         gleifMatches = (data?.data || [])
@@ -1351,16 +1553,29 @@ async function scoutWebAndCorporate(analysis: DomainAnalysis, onLog: ScoutLogFn)
     }
 
     const list = Array.from(found.values());
-    await onLog('success', 'web_keywords', `Found ${list.length} buyer domains from web, Dev.to & corporate registries.`);
+    await onLog('success', 'web_keywords', `Round ${ctx.round}: found ${list.length} new buyer domains from web, Dev.to & corporate registries.`);
     return list;
 }
 
 // ---------------------------------------------------------------------------
 // Scout 7: Software Directories (WordPress Plugins/Themes, Firefox AMO, VS Code Marketplace, Reddit)
 // ---------------------------------------------------------------------------
-async function scoutSoftwareDirectories(analysis: DomainAnalysis, onLog: ScoutLogFn): Promise<DiscoveredProspect[]> {
-    const query = analysis.spacedPhrase || analysis.baseName;
-    await onLog('info', 'software_dirs', `Searching WordPress plugins/themes, Firefox add-ons, VS Code Marketplace & Reddit for "${query}"...`);
+async function scoutSoftwareDirectories(analysis: DomainAnalysis, onLog: ScoutLogFn, ctx: ScoutContext): Promise<DiscoveredProspect[]> {
+    const baseQuery = analysis.spacedPhrase || analysis.baseName;
+    const kwQuery = ctx.round >= 2 && ctx.extraKeywords[0] ? ctx.extraKeywords[0] : baseQuery;
+    const redditSort =
+        ctx.round === 1
+            ? 'relevance'
+            : ctx.round === 2
+                ? 'new'
+                : 'top&t=year';
+    const redditQuery =
+        ctx.round === 1
+            ? baseQuery
+            : ctx.round === 2
+                ? (ctx.extraKeywords[0] || baseQuery)
+                : (ctx.extraKeywords[1] || ctx.extraKeywords[0] || baseQuery);
+    await onLog('info', 'software_dirs', `Round ${ctx.round}: searching WordPress plugins/themes, Firefox add-ons, VS Code Marketplace & Reddit for "${kwQuery}"...`);
     const found = new Map<string, DiscoveredProspect>();
 
     const wpTask = (async () => {
@@ -1373,12 +1588,12 @@ async function scoutSoftwareDirectories(analysis: DomainAnalysis, onLog: ScoutLo
                 active_installs?: number;
             }>;
         }>(
-            `https://api.wordpress.org/plugins/info/1.2/?action=query_plugins&request[search]=${encodeURIComponent(query)}&request[per_page]=15`,
+            `https://api.wordpress.org/plugins/info/1.2/?action=query_plugins&request[search]=${encodeURIComponent(baseQuery)}&request[per_page]=15&request[page]=${ctx.round}`,
             7000,
         );
         for (const p of data?.plugins || []) {
             const root = extractRootDomain(p.homepage);
-            if (!root || root === analysis.sellDomain || found.has(root)) continue;
+            if (!root || root === analysis.sellDomain || ctx.excluded.has(root) || found.has(root)) continue;
             found.set(root, {
                 domainName: root,
                 source: 'software_dirs',
@@ -1403,7 +1618,7 @@ async function scoutSoftwareDirectories(analysis: DomainAnalysis, onLog: ScoutLo
                 average_daily_users?: number;
             }>;
         }>(
-            `https://addons.mozilla.org/api/v5/addons/search/?q=${encodeURIComponent(query)}&page_size=15`,
+            `https://addons.mozilla.org/api/v5/addons/search/?q=${encodeURIComponent(baseQuery)}&page_size=15&page=${ctx.round}`,
             7000,
         );
         const firstVal = (obj?: Record<string, string>) => {
@@ -1412,7 +1627,7 @@ async function scoutSoftwareDirectories(analysis: DomainAnalysis, onLog: ScoutLo
         };
         for (const addon of data?.results || []) {
             const root = extractRootDomain(firstVal(addon.homepage?.url));
-            if (!root || root === analysis.sellDomain || found.has(root)) continue;
+            if (!root || root === analysis.sellDomain || ctx.excluded.has(root) || found.has(root)) continue;
             const name = firstVal(addon.name);
             const email = firstVal(addon.support_email).trim().toLowerCase();
             found.set(root, {
@@ -1439,13 +1654,13 @@ async function scoutSoftwareDirectories(analysis: DomainAnalysis, onLog: ScoutLo
                 author?: string | { author?: string; author_url?: string };
             }>;
         }>(
-            `https://api.wordpress.org/themes/info/1.2/?action=query_themes&request[search]=${encodeURIComponent(query)}&request[per_page]=12&request[fields][author]=true&request[fields][description]=true`,
+            `https://api.wordpress.org/themes/info/1.2/?action=query_themes&request[search]=${encodeURIComponent(baseQuery)}&request[per_page]=12&request[page]=${ctx.round}&request[fields][author]=true&request[fields][description]=true`,
             7000,
         );
         for (const t of data?.themes || []) {
             const authorUrl = typeof t.author === 'object' ? t.author?.author_url : undefined;
             const root = extractRootDomain(authorUrl || t.homepage);
-            if (!root || root === analysis.sellDomain || found.has(root)) continue;
+            if (!root || root === analysis.sellDomain || ctx.excluded.has(root) || found.has(root)) continue;
             const cleanName = (t.name || t.slug || '').replace(/<[^>]+>/g, '').trim();
             found.set(root, {
                 domainName: root,
@@ -1474,10 +1689,10 @@ async function scoutSoftwareDirectories(analysis: DomainAnalysis, onLog: ScoutLo
                 body: JSON.stringify({
                     filters: [{
                         criteria: [
-                            { filterType: 10, value: query },
+                            { filterType: 10, value: baseQuery },
                             { filterType: 8, value: 'Microsoft.VisualStudio.Code' },
                         ],
-                        pageNumber: 1,
+                        pageNumber: ctx.round,
                         pageSize: 15,
                         sortBy: 4,
                         sortOrder: 0,
@@ -1516,7 +1731,7 @@ async function scoutSoftwareDirectories(analysis: DomainAnalysis, onLog: ScoutLo
                     findProp('Microsoft.VisualStudio.Services.Links.Learn') ||
                     findProp('Microsoft.VisualStudio.Services.Links.Support');
                 const root = extractRootDomain(candidateUrl);
-                if (!root || root === analysis.sellDomain || found.has(root)) continue;
+                if (!root || root === analysis.sellDomain || ctx.excluded.has(root) || found.has(root)) continue;
                 const pubName = ext.publisher?.publisherName || '';
                 const itemName = pubName && ext.extensionName ? `${pubName}.${ext.extensionName}` : '';
                 found.set(root, {
@@ -1552,7 +1767,7 @@ async function scoutSoftwareDirectories(analysis: DomainAnalysis, onLog: ScoutLo
                 }>;
             };
         }>(
-            `https://www.reddit.com/search.json?q=${encodeURIComponent(query)}+${encodeURIComponent('subreddit:SaaS OR subreddit:SideProject OR subreddit:startups OR subreddit:Entrepreneur OR subreddit:smallbusiness OR subreddit:indiehackers')}&limit=15&sort=relevance`,
+            `https://www.reddit.com/search.json?q=${encodeURIComponent(redditQuery)}+${encodeURIComponent('subreddit:SaaS OR subreddit:SideProject OR subreddit:startups OR subreddit:Entrepreneur OR subreddit:smallbusiness OR subreddit:indiehackers')}&limit=15&sort=${redditSort}`,
             7000,
             { 'User-Agent': OUTBOUND_USER_AGENT },
         );
@@ -1560,7 +1775,7 @@ async function scoutSoftwareDirectories(analysis: DomainAnalysis, onLog: ScoutLo
             const post = child.data;
             if (!post?.url) continue;
             const root = extractRootDomain(post.url);
-            if (!root || root === analysis.sellDomain || found.has(root)) continue;
+            if (!root || root === analysis.sellDomain || ctx.excluded.has(root) || found.has(root)) continue;
             found.set(root, {
                 domainName: root,
                 source: 'software_dirs',
@@ -1575,26 +1790,31 @@ async function scoutSoftwareDirectories(analysis: DomainAnalysis, onLog: ScoutLo
 
     await Promise.allSettled([wpTask, wpThemesTask, amoTask, vsCodeTask, redditTask]);
     const list = Array.from(found.values());
-    await onLog('success', 'software_dirs', `Found ${list.length} domains from WordPress, Firefox AMO, VS Code Marketplace & Reddit.`);
+    await onLog('success', 'software_dirs', `Round ${ctx.round}: found ${list.length} new domains from WordPress, Firefox AMO, VS Code Marketplace & Reddit.`);
     return list;
 }
 
 // ---------------------------------------------------------------------------
 // Scout 8: Local Businesses (OpenStreetMap Overpass) & SEC EDGAR Form D Funded Startups
 // ---------------------------------------------------------------------------
-async function scoutLocalBusinesses(analysis: DomainAnalysis, onLog: ScoutLogFn): Promise<DiscoveredProspect[]> {
+async function scoutLocalBusinesses(analysis: DomainAnalysis, onLog: ScoutLogFn, ctx: ScoutContext): Promise<DiscoveredProspect[]> {
     const phrase = (analysis.spacedPhrase || analysis.baseName).trim();
-    if (phrase.length < 4) {
-        await onLog('info', 'local_biz', `Skipping OpenStreetMap/SEC scan — phrase "${phrase}" is too short.`);
+    const roundPhrase =
+        ctx.round >= 2 && ctx.extraKeywords[0] && ctx.extraKeywords[0].trim().length >= 4
+            ? ctx.extraKeywords[0].trim()
+            : phrase;
+    if (roundPhrase.length < 4) {
+        await onLog('info', 'local_biz', `Skipping OpenStreetMap/SEC scan — phrase "${roundPhrase}" is too short.`);
         return [];
     }
 
-    await onLog('info', 'local_biz', `Querying OpenStreetMap businesses & SEC EDGAR Form D filings for "${phrase}"...`);
+    await onLog('info', 'local_biz', `Round ${ctx.round}: querying OpenStreetMap businesses & SEC EDGAR Form D filings for "${roundPhrase}"...`);
     const found = new Map<string, DiscoveredProspect>();
 
     const osmTask = (async () => {
-        const escaped = phrase.replace(/[\\".*+?^${}()|[\]]/g, '\\$&');
-        const query = `[out:json][timeout:6];(nwr["name"~"${escaped}",i]["website"];nwr["name"~"${escaped}",i]["contact:website"];);out tags 25;`;
+        const osmLimit = 25 * Math.min(ctx.round, 3);
+        const escaped = roundPhrase.replace(/[\\".*+?^${}()|[\]]/g, '\\$&');
+        const query = `[out:json][timeout:6];(nwr["name"~"${escaped}",i]["website"];nwr["name"~"${escaped}",i]["contact:website"];);out tags ${osmLimit};`;
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 8000);
         try {
@@ -1616,7 +1836,7 @@ async function scoutLocalBusinesses(analysis: DomainAnalysis, onLog: ScoutLogFn)
                 if (!tags) continue;
                 const website = tags.website || tags['contact:website'];
                 const root = extractRootDomain(website);
-                if (!root || root === analysis.sellDomain || found.has(root)) continue;
+                if (!root || root === analysis.sellDomain || ctx.excluded.has(root) || found.has(root)) continue;
                 const email = (tags.email || tags['contact:email'] || '').trim().toLowerCase();
                 found.set(root, {
                     domainName: root,
@@ -1640,6 +1860,7 @@ async function scoutLocalBusinesses(analysis: DomainAnalysis, onLog: ScoutLogFn)
     let secTotal = 0;
     let secDomainsFound = 0;
     const secTask = (async () => {
+        const secFrom = (ctx.round - 1) * 10;
         const data = await fetchJsonWithTimeout<{
             hits?: {
                 total?: { value?: number };
@@ -1651,7 +1872,7 @@ async function scoutLocalBusinesses(analysis: DomainAnalysis, onLog: ScoutLogFn)
                 }>;
             };
         }>(
-            `https://efts.sec.gov/LATEST/search-index?q=${encodeURIComponent(`"${phrase}"`)}&forms=D`,
+            `https://efts.sec.gov/LATEST/search-index?q=${encodeURIComponent(`"${roundPhrase}"`)}&forms=D&from=${secFrom}`,
             7000,
             { 'User-Agent': OUTBOUND_USER_AGENT },
         );
@@ -1660,7 +1881,10 @@ async function scoutLocalBusinesses(analysis: DomainAnalysis, onLog: ScoutLogFn)
         if (hits.length === 0) return;
 
         const baseLower = analysis.baseName.toLowerCase();
-        const sigTokens = analysis.tokens.map(t => t.toLowerCase()).filter(t => t.length >= 4);
+        const sigTokens = Array.from(new Set([
+            ...analysis.tokens.map(t => t.toLowerCase()).filter(t => t.length >= 4),
+            ...(ctx.round >= 2 ? [getCleanKeywordSlug(roundPhrase)].filter(t => t.length >= 4) : []),
+        ]));
         const seenSlugs = new Set<string>();
         const entities: Array<{ name: string; slug: string; fileDate?: string }> = [];
 
@@ -1692,9 +1916,9 @@ async function scoutLocalBusinesses(analysis: DomainAnalysis, onLog: ScoutLogFn)
             entities.map(async (ent) => {
                 for (const tld of secTlds) {
                     const domain = `${ent.slug}.${tld}`;
-                    if (domain === analysis.sellDomain || found.has(domain)) continue;
+                    if (domain === analysis.sellDomain || ctx.excluded.has(domain) || found.has(domain)) continue;
                     const active = await checkDomainActiveDns(domain, resolver);
-                    if (active && !found.has(domain)) {
+                    if (active && !found.has(domain) && !ctx.excluded.has(domain)) {
                         found.set(domain, {
                             domainName: domain,
                             source: 'sec_form_d',
@@ -1714,10 +1938,10 @@ async function scoutLocalBusinesses(analysis: DomainAnalysis, onLog: ScoutLogFn)
 
     await Promise.allSettled([osmTask, secTask]);
     if (secTotal > 0) {
-        await onLog('info', 'local_biz', `SEC EDGAR Form D shows ${secTotal.toLocaleString('en-US')} funded filing(s) mentioning "${phrase}" (${secDomainsFound} active domain(s) resolved).`);
+        await onLog('info', 'local_biz', `SEC EDGAR Form D shows ${secTotal.toLocaleString('en-US')} funded filing(s) mentioning "${roundPhrase}" (${secDomainsFound} new active domain(s) resolved).`);
     }
     const list = Array.from(found.values());
-    await onLog('success', 'local_biz', `Found ${list.length} real-world business & Form D startup domains.`);
+    await onLog('success', 'local_biz', `Round ${ctx.round}: found ${list.length} new real-world business & Form D startup domains.`);
     return list;
 }
 
@@ -1728,21 +1952,35 @@ export async function runDiscoveryScouts(
     analysis: DomainAnalysis,
     enabledScopes: string[],
     onLog: ScoutLogFn = () => {},
+    options: DiscoveryScoutOptions = {},
 ): Promise<DiscoveredProspect[]> {
     const scopeSet = new Set(
         (enabledScopes && enabledScopes.length > 0 ? enabledScopes : ALL_CAMPAIGN_SCOPES)
             .map(s => s.trim().toLowerCase()),
     );
+    const excluded = new Set<string>();
+    if (options.excludeDomains) {
+        for (const d of options.excludeDomains) {
+            const clean = d.trim().toLowerCase();
+            if (clean) excluded.add(clean);
+        }
+    }
+    const ctx: ScoutContext = {
+        round: Math.max(1, Math.floor(options.round || 1)),
+        excluded,
+        extraQueries: (options.extraQueries || []).map(q => q.trim()).filter(Boolean),
+        extraKeywords: (options.extraKeywords || []).map(k => k.trim().toLowerCase()).filter(Boolean),
+    };
 
     const tasks: Array<Promise<DiscoveredProspect[]>> = [];
-    if (scopeSet.has('taken_tlds')) tasks.push(scoutTakenTlds(analysis, onLog));
-    if (scopeSet.has('crt_variants')) tasks.push(scoutCrtAndDnsVariants(analysis, onLog));
-    if (scopeSet.has('github')) tasks.push(scoutGithubAndNpm(analysis, onLog));
-    if (scopeSet.has('hackernews')) tasks.push(scoutHackerNews(analysis, onLog));
-    if (scopeSet.has('appstore')) tasks.push(scoutAppStore(analysis, onLog));
-    if (scopeSet.has('software_dirs')) tasks.push(scoutSoftwareDirectories(analysis, onLog));
-    if (scopeSet.has('local_biz')) tasks.push(scoutLocalBusinesses(analysis, onLog));
-    if (scopeSet.has('web_keywords')) tasks.push(scoutWebAndCorporate(analysis, onLog));
+    if (scopeSet.has('taken_tlds')) tasks.push(scoutTakenTlds(analysis, onLog, ctx));
+    if (scopeSet.has('crt_variants')) tasks.push(scoutCrtAndDnsVariants(analysis, onLog, ctx));
+    if (scopeSet.has('github')) tasks.push(scoutGithubAndNpm(analysis, onLog, ctx));
+    if (scopeSet.has('hackernews')) tasks.push(scoutHackerNews(analysis, onLog, ctx));
+    if (scopeSet.has('appstore')) tasks.push(scoutAppStore(analysis, onLog, ctx));
+    if (scopeSet.has('software_dirs')) tasks.push(scoutSoftwareDirectories(analysis, onLog, ctx));
+    if (scopeSet.has('local_biz')) tasks.push(scoutLocalBusinesses(analysis, onLog, ctx));
+    if (scopeSet.has('web_keywords')) tasks.push(scoutWebAndCorporate(analysis, onLog, ctx));
 
     const settled = await Promise.allSettled(tasks);
     const merged = new Map<string, { prospect: DiscoveredProspect; scopes: Set<ProspectSource>; notes: Set<string>; emails: Set<string> }>();
@@ -1754,7 +1992,7 @@ export async function runDiscoveryScouts(
         }
         for (const p of result.value) {
             const cleanDomain = p.domainName.trim().toLowerCase();
-            if (!cleanDomain || cleanDomain === analysis.sellDomain) continue;
+            if (!cleanDomain || cleanDomain === analysis.sellDomain || excluded.has(cleanDomain)) continue;
 
             const existing = merged.get(cleanDomain);
             if (!existing) {

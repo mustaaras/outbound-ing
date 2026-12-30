@@ -15,6 +15,35 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: "v1.5",
+    date: "December 31, 2026",
+    title: "Multi-Round Buyer Discovery, Autopilot Cycling & Support Desk",
+    summary:
+      "Get more unique end-user buyers out of every domain with non-overlapping discovery rounds, broader data coverage across 20+ sources, and an in-dashboard support ticket channel.",
+    changes: [
+      {
+        tag: "New",
+        text: "Multi-round fresh buyer discovery: click Find More on any campaign to run additional rounds that search deeper pages, new domain variants, and adjacent buyer angles while automatically excluding every business already found in earlier rounds or prior campaigns for that domain.",
+      },
+      {
+        tag: "New",
+        text: "Automatic Autopilot round cycling: once all eligible active domains finish Round 1, Autopilot cycles back through your portfolio for additional non-overlapping discovery rounds while respecting paused domains and trademark guards.",
+      },
+      {
+        tag: "New",
+        text: "In-dashboard Support Desk (/dashboard/support) for opening support tickets, tracking threaded replies, and receiving email notifications when our team responds.",
+      },
+      {
+        tag: "Improved",
+        text: "Expanded live buyer discovery to 20+ data sources across all 8 scopes — covering funded startup cohorts, funding filings, software & extension marketplaces, app & podcast directories, and broader live web & corporate registries.",
+      },
+      {
+        tag: "Improved",
+        text: "Expanded Terms of Service, Privacy Policy, and per-mailbox deliverability safety notices.",
+      },
+    ],
+  },
+  {
     version: "v1.4",
     date: "December 30, 2026",
     title: "Weekly Campaign Dispatch, Local Quota Resets & Custom Icons",
@@ -68,7 +97,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       },
       {
         tag: "Fixed",
-        text: "Hardened Stripe checkout, Billing Portal switching (preventing duplicate subscriptions), webhook period tracking, and post-checkout confirmation banners.",
+        text: "Improved subscription checkout, Billing Portal plan switching, renewal syncing, and post-checkout confirmation banners.",
       },
     ],
   },

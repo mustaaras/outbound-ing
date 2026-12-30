@@ -14,6 +14,7 @@ import {
   X,
   Download,
   RefreshCw,
+  Search,
   ShieldCheck,
   Ban,
   ChevronDown,
@@ -67,6 +68,8 @@ interface Campaign {
   outreachStyle?: string;
   customInstructions?: string | null;
   phase: string;
+  discoveryRound?: number;
+  discoveryExhausted?: boolean;
   status: string;
   createdAt: string;
   totalJobs: number;
@@ -840,6 +843,17 @@ function CampaignsInner() {
                       <span className="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium uppercase text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300">
                         {camp.mode}
                       </span>
+                      {(camp.discoveryRound || 1) > 1 && (
+                        <span className="rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 dark:text-sky-400">
+                          Round {camp.discoveryRound}
+                        </span>
+                      )}
+                      {(camp.phase === "analyzing" || camp.phase === "discovering") && (
+                        <span className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+                          <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                          Discovering R{camp.discoveryRound || 1}...
+                        </span>
+                      )}
                       {camp.outreachStyle && (
                         <span className="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300">
                           {getOutreachStyleMeta(camp.outreachStyle).badge}
@@ -905,6 +919,25 @@ function CampaignsInner() {
                         Retry
                       </button>
                     )}
+                    {camp.sellDomain &&
+                      camp.phase !== "analyzing" &&
+                      camp.phase !== "discovering" &&
+                      (camp.discoveryRound || 1) < 5 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            patchCampaign({
+                              campaignId: camp.id,
+                              action: "discover_more",
+                            })
+                          }
+                          title="Search deeper pages, wave-2/3 domain variants & fresh keyword angles while excluding previously found businesses"
+                          className="inline-flex items-center gap-1 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-500/20 dark:text-sky-400"
+                        >
+                          <Search className="h-3.5 w-3.5" />
+                          Find More (R{(camp.discoveryRound || 1) + 1})
+                        </button>
+                      )}
                     {camp.status === "running" ? (
                       <button
                         type="button"
