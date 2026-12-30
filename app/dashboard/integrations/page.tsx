@@ -9,8 +9,12 @@ import {
   RefreshCw,
   Trash2,
   KeyRound,
-  Lock,
 } from "lucide-react";
+import {
+  AfternicFeedIcon,
+  EncryptedVaultIcon,
+  SpaceshipLinkIcon,
+} from "@/components/icons/outbound-icons";
 import { formatRelativeTime } from "@/lib/utils";
 import {
   PORTFOLIO_PRIORITIES,
@@ -169,14 +173,14 @@ export default function IntegrationsPage() {
       </div>
 
       <div className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-xs text-zinc-500 dark:border-white/10 dark:bg-[#111115] dark:text-zinc-400">
-        <Lock className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+        <EncryptedVaultIcon className="h-5 w-5 shrink-0" />
         Read-only portfolio sync. All API keys and secrets are encrypted at rest using AES-256-GCM and never exposed to the browser.
       </div>
 
       {!syncEnabled && (
         <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center dark:border-amber-500/30 dark:bg-amber-500/10">
           <div className="flex items-start gap-3">
-            <Lock className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <EncryptedVaultIcon className="mt-0.5 h-5 w-5 shrink-0" />
             <div>
               <p className="text-sm font-medium text-amber-900 dark:text-amber-300">
                 Afternic & Spaceship API sync is available on Starter ($5/mo) & Pro ($12/mo) plans
@@ -236,13 +240,18 @@ export default function IntegrationsPage() {
         {/* Spaceship SellerHub */}
         <div className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-6 dark:border-white/10 dark:bg-[#111115]">
           <div className="flex items-start justify-between gap-2">
-            <div>
-              <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">
-                Spaceship SellerHub
-              </h2>
-              <p className="mt-1 text-xs text-zinc-500">
-                Create an API key under Spaceship → API Manager with SellerHub read access (and optional Domains read for expiry dates).
-              </p>
+            <div className="flex items-start gap-3">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-200/90 bg-zinc-50 dark:border-white/10 dark:bg-white/[0.04]">
+                <SpaceshipLinkIcon className="h-6 w-6" />
+              </span>
+              <div>
+                <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">
+                  Spaceship SellerHub
+                </h2>
+                <p className="mt-1 text-xs text-zinc-500">
+                  Create an API key under Spaceship → API Manager with SellerHub read access (and optional Domains read for expiry dates).
+                </p>
+              </div>
             </div>
             <span
               className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
@@ -315,13 +324,18 @@ export default function IntegrationsPage() {
         {/* Afternic */}
         <div className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-6 dark:border-white/10 dark:bg-[#111115]">
           <div className="flex items-start justify-between gap-2">
-            <div>
-              <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">
-                Afternic API v3
-              </h2>
-              <p className="mt-1 text-xs text-zinc-500">
-                Use your Afternic / GoDaddy Developer SSO API Key & Secret to sync active listings and BIN prices.
-              </p>
+            <div className="flex items-start gap-3">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-200/90 bg-zinc-50 dark:border-white/10 dark:bg-white/[0.04]">
+                <AfternicFeedIcon className="h-6 w-6" />
+              </span>
+              <div>
+                <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">
+                  Afternic API v3
+                </h2>
+                <p className="mt-1 text-xs text-zinc-500">
+                  Use your Afternic / GoDaddy Developer SSO API Key & Secret to sync active listings and BIN prices.
+                </p>
+              </div>
             </div>
             <span
               className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${

@@ -13,7 +13,7 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const [domainCount, mailboxCount, activeCampaignCount, sentToday] =
+  const [domainCount, mailboxCount, activeCampaignCount, sentToday, prefs] =
     await Promise.all([
       db.portfolioDomain.count({ where: { userId: user.id } }),
       db.outboundMailbox.count({ where: { userId: user.id } }),
@@ -21,6 +21,10 @@ export async function GET() {
         where: { userId: user.id, status: "running" },
       }),
       dailySentCountForUser(user.id),
+      db.user.findUnique({
+        where: { id: user.id },
+        select: { weeklyDigestEnabled: true, lastWeeklyDigestAt: true },
+      }),
     ]);
 
   return NextResponse.json({
@@ -32,6 +36,8 @@ export async function GET() {
       planTier: user.plan.id,
       subscriptionStatus: user.subscriptionStatus,
       currentPeriodEnd: user.currentPeriodEnd,
+      weeklyDigestEnabled: prefs?.weeklyDigestEnabled ?? true,
+      lastWeeklyDigestAt: prefs?.lastWeeklyDigestAt ?? null,
       hasStripeCustomer: Boolean(user.stripeCustomerId),
       hasActiveSubscription: Boolean(
         user.stripeSubscriptionId &&
@@ -65,6 +71,9 @@ export async function PATCH(req: Request) {
   }
   if (typeof body?.senderName === "string") {
     data.senderName = body.senderName.trim().slice(0, 80) || null;
+  }
+  if (typeof body?.weeklyDigestEnabled === "boolean") {
+    data.weeklyDigestEnabled = body.weeklyDigestEnabled;
   }
 
   const updated = await db.user.update({

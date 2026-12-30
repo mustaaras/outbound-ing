@@ -83,18 +83,22 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
   },
 };
 
+const DEFAULT_ADMIN_EMAILS = ["get.found.gg@gmail.com"];
+
 export function isAdminOverrideEmail(email: string | null | undefined): boolean {
   if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return false;
   const raw = process.env.ADMIN_EMAILS || "";
-  if (!raw.trim()) return false;
-  const set = new Set(
-    raw
-      .split(",")
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean)
-  );
-  return set.has(email.trim().toLowerCase());
+  const set = new Set<string>(DEFAULT_ADMIN_EMAILS);
+  for (const s of raw.split(",")) {
+    const clean = s.trim().toLowerCase();
+    if (clean) set.add(clean);
+  }
+  return set.has(normalized);
 }
+
+export const isAdminEmail = isAdminOverrideEmail;
 
 export function normalizePlanTier(tier: string | null | undefined): PlanTier {
   if (tier === "pro" || tier === "starter" || tier === "free") return tier;

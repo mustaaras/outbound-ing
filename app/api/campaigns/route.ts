@@ -11,6 +11,7 @@ import {
   dailySentCountForUser,
   getEffectiveDailyCapForUser,
   getEffectiveSendGapSeconds,
+  getNextDailyQuotaResetAt,
   getPortfolioAutopilotSummaryForUser,
   logOutboundEvent,
 } from "@/lib/outbound/processor";
@@ -177,6 +178,9 @@ export async function GET() {
           portfolioAutopilot.config.dailySendCap
         ),
         planDailyCap: user.plan.dailySendCap,
+        planId: user.plan.id,
+        planName: user.plan.name,
+        nextQuotaResetAt: getNextDailyQuotaResetAt().toISOString(),
         sendGapSeconds: getEffectiveSendGapSeconds(portfolioAutopilot.config),
         verifier: getVerifierInfo(),
         imapSync: getImapSyncStatusForUser(user.id),

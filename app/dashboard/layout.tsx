@@ -42,6 +42,7 @@ export default async function DashboardLayout({
         planId={user.plan.id}
         sentToday={sentToday}
         dailyCap={dailyCap}
+        isAdmin={user.isAdmin}
       />
       <main className="relative z-10 lg:ml-64">
         <div className="mx-auto max-w-7xl px-4 pt-5 pb-24 sm:px-6 lg:px-8 lg:py-6">

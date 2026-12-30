@@ -5,13 +5,13 @@ import { useSearchParams } from "next/navigation";
 import {
   Check,
   Loader2,
-  CreditCard,
   Save,
   CheckCircle2,
   AlertCircle,
   Trash2,
   Plus,
 } from "lucide-react";
+import { BillingCardIcon } from "@/components/icons/outbound-icons";
 
 interface PlanItem {
   id: string;
@@ -54,6 +54,7 @@ function BillingPageInner() {
   const [currentPlan, setCurrentPlan] = useState<PlanItem | null>(null);
   const [name, setName] = useState("");
   const [senderName, setSenderName] = useState("");
+  const [weeklyDigestEnabled, setWeeklyDigestEnabled] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
   const [busyTier, setBusyTier] = useState<string | null>(null);
   const [optOuts, setOptOuts] = useState<OptOutRow[]>([]);
@@ -78,6 +79,7 @@ function BillingPageInner() {
       if (acct.usage) setUsage(acct.usage);
       setName(acct.user?.name || "");
       setSenderName(acct.user?.senderName || "");
+      setWeeklyDigestEnabled(acct.user?.weeklyDigestEnabled !== false);
       if (optRes.ok) {
         const optData = await optRes.json();
         setOptOuts(optData.optOuts || []);
@@ -106,7 +108,7 @@ function BillingPageInner() {
       const res = await fetch("/api/account", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, senderName }),
+        body: JSON.stringify({ name, senderName, weeklyDigestEnabled }),
       });
       if (res.ok) setNotice({ type: "ok", text: "Sender profile updated." });
       else setNotice({ type: "err", text: "Failed to save profile." });
@@ -284,7 +286,7 @@ function BillingPageInner() {
               disabled={busyTier === "portal"}
               className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-white/10 dark:bg-[#111115] dark:text-zinc-200 dark:hover:bg-[#18181f]"
             >
-              <CreditCard className="h-3.5 w-3.5" />
+              <BillingCardIcon className="h-4 w-4" />
               Manage Subscription
             </button>
           )}
@@ -382,6 +384,23 @@ function BillingPageInner() {
             />
           </div>
         </div>
+        <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs dark:border-white/10 dark:bg-white/[0.03]">
+          <input
+            type="checkbox"
+            checked={weeklyDigestEnabled}
+            onChange={(e) => setWeeklyDigestEnabled(e.target.checked)}
+            className="mt-0.5 accent-emerald-500"
+          />
+          <div>
+            <p className="font-medium text-zinc-900 dark:text-white">
+              Weekly campaign dispatch (Mondays)
+            </p>
+            <p className="mt-0.5 text-zinc-500 dark:text-zinc-400">
+              Receive a concise weekly ledger of your 7-day emails sent, buyer
+              replies, bounces, active domains, and Autopilot queue.
+            </p>
+          </div>
+        </label>
         <button
           type="submit"
           disabled={savingProfile}

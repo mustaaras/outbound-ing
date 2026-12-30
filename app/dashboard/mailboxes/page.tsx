@@ -3,7 +3,6 @@
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
-  Mail,
   Plus,
   Loader2,
   Trash2,
@@ -19,6 +18,7 @@ import {
   ExternalLink,
   Pencil,
 } from "lucide-react";
+import { MailboxGaugeIcon } from "@/components/icons/outbound-icons";
 import { HIGH_VOLUME_DAILY_CAP_THRESHOLD } from "@/lib/plans";
 
 interface MailboxItem {
@@ -363,7 +363,9 @@ export default function MailboxesPage() {
         </div>
       ) : mailboxes.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-12 text-center dark:border-white/15 dark:bg-[#111115]">
-          <Mail className="mx-auto h-8 w-8 text-zinc-500" />
+          <span className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-xl border border-zinc-200/90 bg-zinc-50 dark:border-white/10 dark:bg-white/[0.04]">
+            <MailboxGaugeIcon className="h-7 w-7" />
+          </span>
           <p className="mt-3 text-sm font-medium text-zinc-700 dark:text-zinc-300">
             No mailboxes connected yet
           </p>

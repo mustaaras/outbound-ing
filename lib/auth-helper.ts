@@ -1,6 +1,10 @@
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
-import { getEffectivePlan, type PlanLimits } from "@/lib/plans";
+import {
+  getEffectivePlan,
+  isAdminOverrideEmail,
+  type PlanLimits,
+} from "@/lib/plans";
 
 export interface AuthedUser {
   id: string;
@@ -12,6 +16,7 @@ export interface AuthedUser {
   stripeCustomerId: string | null;
   stripeSubscriptionId: string | null;
   currentPeriodEnd: Date | null;
+  isAdmin: boolean;
   plan: PlanLimits;
 }
 
@@ -38,6 +43,13 @@ export async function getAuthedUser(): Promise<AuthedUser | null> {
 
   return {
     ...user,
+    isAdmin: isAdminOverrideEmail(user.email),
     plan: getEffectivePlan(user),
   };
+}
+
+export async function getAdminUser(): Promise<AuthedUser | null> {
+  const user = await getAuthedUser();
+  if (!user || !user.isAdmin) return null;
+  return user;
 }

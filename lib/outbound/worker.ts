@@ -1,4 +1,5 @@
 import { processTick, type ProcessTickResult } from "@/lib/outbound/processor";
+import { maybeRunWeeklyDigests } from "@/lib/outbound/weekly-digest";
 
 const ACTIVE_INTERVAL_MS = 2_000;
 const IDLE_INTERVAL_MS = 30_000;
@@ -65,6 +66,9 @@ async function runCycle(): Promise<void> {
 
   state.isTickInFlight = true;
   try {
+    void maybeRunWeeklyDigests().catch((err) =>
+      console.error("[Weekly Digest] Check failed:", err)
+    );
     const res = await processTick(DEFAULT_BATCH_SIZE);
     state.lastTickAt = new Date().toISOString();
     state.lastResult = res.status;
@@ -105,6 +109,28 @@ export function startOutboundWorker(): void {
   state.stopped = false;
   console.log("[outbound.ing Worker] Started 24/7 background loop.");
   scheduleNext(5_000);
+}
+
+export function pauseOutboundWorker(): void {
+  const state = getState();
+  state.stopped = true;
+  if (state.timer) {
+    clearTimeout(state.timer);
+    state.timer = null;
+  }
+  state.lastMessage = "Paused manually from Admin Portal.";
+}
+
+export function resumeOutboundWorker(): void {
+  if (process.env.OUTBOUND_WORKER_DISABLED === "true") return;
+  const state = getState();
+  state.stopped = false;
+  if (!state.started) {
+    startOutboundWorker();
+    return;
+  }
+  state.lastMessage = "Resumed manually from Admin Portal.";
+  scheduleNext(500);
 }
 
 export function triggerWorkerNow(): void {

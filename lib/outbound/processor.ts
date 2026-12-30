@@ -75,6 +75,7 @@ const globalForProcessor = globalThis as unknown as {
 const lastSentByMailbox = new Map<string, Date>();
 const nextSendAllowedByMailbox = new Map<string, Date>();
 const mailboxRotateByUser = new Map<string, number>();
+const quotaLoggedDayByUser = new Map<string, string>();
 
 async function mapWithConcurrency<T, R>(
   items: T[],
@@ -143,12 +144,61 @@ async function batchCheckOptOut(emails: string[]): Promise<Set<string>> {
   return new Set(rows.map((r) => r.email.toLowerCase()));
 }
 
+export function getStartOfDailyQuotaWindow(now = new Date()): Date {
+  const startOfDay = new Date(now);
+  startOfDay.setHours(0, 0, 0, 0);
+  return startOfDay;
+}
+
+export function getNextDailyQuotaResetAt(now = new Date()): Date {
+  const start = getStartOfDailyQuotaWindow(now);
+  return new Date(start.getTime() + 24 * 60 * 60 * 1000);
+}
+
+async function logDailyQuotaReachedOnce(params: {
+  userId: string;
+  campaignId: string;
+  kind: "plan" | "mailbox";
+  sentToday: number;
+  effectiveDailyCap: number;
+  planName: string;
+  now: Date;
+}): Promise<void> {
+  const startOfDay = getStartOfDailyQuotaWindow(params.now);
+  const nextResetAt = getNextDailyQuotaResetAt(params.now);
+  const dayKey = startOfDay.toISOString();
+  const memKey = `${params.userId}:${params.kind}`;
+  if (quotaLoggedDayByUser.get(memKey) === dayKey) return;
+
+  const scope = params.kind === "plan" ? "quota" : "mailbox-quota";
+  const existing = await db.outboundEvent.findFirst({
+    where: {
+      scope,
+      createdAt: { gte: startOfDay },
+      campaign: { userId: params.userId },
+    },
+    select: { id: true },
+  });
+  if (existing) {
+    quotaLoggedDayByUser.set(memKey, dayKey);
+    return;
+  }
+
+  quotaLoggedDayByUser.set(memKey, dayKey);
+  const token = `[[ts:${nextResetAt.toISOString()}]]`;
+  const message =
+    params.kind === "plan"
+      ? `Daily quota limit reached (${params.sentToday}/${params.effectiveDailyCap} emails sent today on ${params.planName} plan). Sending is paused and will automatically resume ${token}.`
+      : `All active mailboxes reached their daily send limit (${params.sentToday}/${params.effectiveDailyCap} account cap). Sending will automatically resume ${token} — or raise a mailbox cap / add another mailbox.`;
+
+  await logOutboundEvent(params.campaignId, "warning", scope, message);
+}
+
 export async function dailySentCountForUser(
   userId: string,
   now = new Date()
 ): Promise<number> {
-  const startOfDay = new Date(now);
-  startOfDay.setHours(0, 0, 0, 0);
+  const startOfDay = getStartOfDailyQuotaWindow(now);
   return db.outboundJob.count({
     where: {
       sentAt: { gte: startOfDay },
@@ -218,6 +268,8 @@ async function pickAvailableMailboxForUser(
 ): Promise<{
   mailbox: DecryptedMailbox | null;
   rateLimitedReason: string | null;
+  quotaReason: "plan" | "mailbox" | null;
+  sentToday: number;
   sentById: Map<string, number>;
   lastSentById: Map<string, Date>;
 }> {
@@ -226,19 +278,32 @@ async function pickAvailableMailboxForUser(
 
   const sentToday = await dailySentCountForUser(userId, now);
   if (sentToday >= userDailyCap) {
-    return { mailbox: null, rateLimitedReason: null, sentById, lastSentById };
+    return {
+      mailbox: null,
+      rateLimitedReason: null,
+      quotaReason: "plan",
+      sentToday,
+      sentById,
+      lastSentById,
+    };
   }
 
   const mailboxes = await getDecryptedUserMailboxes(userId, {
     onlyActive: true,
   });
   if (mailboxes.length === 0) {
-    return { mailbox: null, rateLimitedReason: null, sentById, lastSentById };
+    return {
+      mailbox: null,
+      rateLimitedReason: null,
+      quotaReason: null,
+      sentToday,
+      sentById,
+      lastSentById,
+    };
   }
 
   const mailboxIds = mailboxes.map((m) => m.id);
-  const startOfDay = new Date(now);
-  startOfDay.setHours(0, 0, 0, 0);
+  const startOfDay = getStartOfDailyQuotaWindow(now);
 
   const [counts, lastSentRows] = await Promise.all([
     db.outboundJob.groupBy({
@@ -273,6 +338,7 @@ async function pickAvailableMailboxForUser(
   }
 
   let earliestNextAllowed: Date | null = null;
+  let anyUnderCap = false;
   const startIdx = mailboxRotateByUser.get(userId) || 0;
   for (let i = 0; i < mailboxes.length; i++) {
     const idx = (startIdx + i) % mailboxes.length;
@@ -280,6 +346,7 @@ async function pickAvailableMailboxForUser(
     const used = sentById.get(mb.id) || 0;
     const effectiveMbCap = Math.min(mb.dailyCap, maxPerMailboxDailyCap);
     if (used >= effectiveMbCap) continue;
+    anyUnderCap = true;
 
     const nextAllowed = getMailboxNextAllowedAt(
       mb.id,
@@ -294,7 +361,14 @@ async function pickAvailableMailboxForUser(
     }
 
     mailboxRotateByUser.set(userId, (idx + 1) % mailboxes.length);
-    return { mailbox: mb, rateLimitedReason: null, sentById, lastSentById };
+    return {
+      mailbox: mb,
+      rateLimitedReason: null,
+      quotaReason: null,
+      sentToday,
+      sentById,
+      lastSentById,
+    };
   }
 
   return {
@@ -302,6 +376,8 @@ async function pickAvailableMailboxForUser(
     rateLimitedReason: earliestNextAllowed
       ? `Next send allowed after ${earliestNextAllowed.toISOString()}.`
       : null,
+    quotaReason: anyUnderCap ? null : "mailbox",
+    sentToday,
     sentById,
     lastSentById,
   };
@@ -871,7 +947,32 @@ async function executeSendPhase(batchSize: number): Promise<OutboundAction[]> {
       plan.maxPerMailboxDailyCap
     );
     if (!picked.mailbox) {
-      if (picked.rateLimitedReason) {
+      if (picked.quotaReason) {
+        const runningCamp = await db.outboundCampaign.findFirst({
+          where: { userId, status: "running" },
+          orderBy: { createdAt: "desc" },
+          select: { id: true },
+        });
+        if (runningCamp) {
+          await logDailyQuotaReachedOnce({
+            userId,
+            campaignId: runningCamp.id,
+            kind: picked.quotaReason,
+            sentToday: picked.sentToday,
+            effectiveDailyCap,
+            planName: plan.name,
+            now,
+          });
+        }
+        actions.push({
+          action: "daily_quota_full",
+          userId,
+          reason:
+            picked.quotaReason === "plan"
+              ? `Daily quota reached (${picked.sentToday}/${effectiveDailyCap}).`
+              : "All active mailboxes reached their daily cap.",
+        });
+      } else if (picked.rateLimitedReason) {
         actions.push({
           action: "rate_limited",
           userId,
@@ -1183,6 +1284,18 @@ async function executeSendPhase(batchSize: number): Promise<OutboundAction[]> {
           "mailer",
           `Pitch sent to ${targetEmail} (${job.domainName}, fit ${job.fitScore}/100) via ${result.senderMailbox}.`
         );
+      }
+
+      if (picked.sentToday + 1 >= effectiveDailyCap) {
+        await logDailyQuotaReachedOnce({
+          userId,
+          campaignId: job.campaignId,
+          kind: "plan",
+          sentToday: picked.sentToday + 1,
+          effectiveDailyCap,
+          planName: plan.name,
+          now: sentAt,
+        });
       }
 
       actions.push({

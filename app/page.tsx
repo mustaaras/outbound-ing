@@ -1,24 +1,27 @@
 import Link from "next/link";
 import {
   ArrowRight,
-  Bot,
   Check,
-  Clock,
-  Globe,
-  Inbox,
-  Layers,
   LayoutDashboard,
-  Lock,
-  MailCheck,
-  RefreshCw,
-  Search,
-  ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import { auth } from "@/auth";
 import { BrandLogo } from "@/components/brand-logo";
 import { DynamicBackground } from "@/components/dynamic-background";
 import { FaqAccordion } from "@/components/faq-accordion";
+import {
+  AfternicFeedIcon,
+  AutopilotOrbIcon,
+  DraftPenIcon,
+  EncryptedVaultIcon,
+  EnvelopeVerifyIcon,
+  MailboxGaugeIcon,
+  OutboundTrackIcon,
+  PacingCadenceIcon,
+  ParallelQueueIcon,
+  PortfolioSyncIcon,
+  RadarScopeIcon,
+  SpaceshipLinkIcon,
+} from "@/components/icons/outbound-icons";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { FEATURED_FAQ_ITEMS, TOTAL_FAQ_COUNT } from "@/lib/faq";
 import { PLANS } from "@/lib/plans";
@@ -27,34 +30,29 @@ export const dynamic = "force-dynamic";
 
 const PIPELINE = [
   {
-    step: "01",
     title: "Sync Portfolio",
     desc: "Bulk paste CSV/TXT or pull active listings straight from Afternic v3 & Spaceship SellerHub.",
-    icon: RefreshCw,
+    icon: PortfolioSyncIcon,
   },
   {
-    step: "02",
     title: "8-Scope Discovery",
     desc: "Scans taken TLDs, crt.sh certs, GitHub, Hacker News, App Store, directories, local biz & web.",
-    icon: Search,
+    icon: RadarScopeIcon,
   },
   {
-    step: "03",
     title: "Verify Emails",
     desc: "MX, disposable, trap & mailbox verification with automatic candidate fallback to stop bounces.",
-    icon: MailCheck,
+    icon: EnvelopeVerifyIcon,
   },
   {
-    step: "04",
     title: "AI Personalization",
     desc: "Writes plain-text 1-to-1 owner pitches tailored to each prospect's live site and product.",
-    icon: Sparkles,
+    icon: DraftPenIcon,
   },
   {
-    step: "05",
     title: "Send & Track Replies",
     desc: "Sends from your own encrypted SMTP mailbox with read-only IMAP reply/bounce detection.",
-    icon: Inbox,
+    icon: OutboundTrackIcon,
   },
 ];
 
@@ -173,15 +171,15 @@ export default async function LandingPage() {
           </div>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-zinc-600 dark:text-zinc-300">
             <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-500 dark:text-emerald-400" />
+              <EncryptedVaultIcon className="h-4 w-4" />
               AES-256-GCM encrypted credentials
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <Lock className="h-3.5 w-3.5 text-emerald-500 dark:text-emerald-400" />
+              <PortfolioSyncIcon className="h-4 w-4" />
               Zero marketplace lock-in
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <Bot className="h-3.5 w-3.5 text-emerald-500 dark:text-emerald-400" />
+              <AutopilotOrbIcon className="h-4 w-4" />
               24/7 background autopilot
             </span>
           </div>
@@ -204,15 +202,12 @@ export default async function LandingPage() {
             const Icon = item.icon;
             return (
               <div
-                key={item.step}
+                key={item.title}
                 className="rounded-2xl border border-zinc-200 bg-white/92 p-4 shadow-xs backdrop-blur-lg sm:p-5 dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none"
               >
-                <div className="mb-4 flex items-center justify-between">
-                  <span className="rounded-lg bg-emerald-500/10 p-2 text-emerald-600 dark:text-emerald-400">
-                    <Icon className="h-5 w-5" />
-                  </span>
-                  <span className="font-mono text-xs text-zinc-400 dark:text-zinc-500">
-                    {item.step}
+                <div className="mb-4">
+                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200/90 bg-zinc-50 dark:border-white/10 dark:bg-white/[0.04]">
+                    <Icon className="h-6 w-6" />
                   </span>
                 </div>
                 <h3 className="font-semibold text-zinc-900 dark:text-white">
@@ -244,8 +239,8 @@ export default async function LandingPage() {
 
         <div className="mt-4 grid gap-3.5 sm:mt-6 sm:gap-4 md:grid-cols-3">
           <div className="rounded-2xl border border-zinc-200 bg-white/92 p-4 shadow-xs backdrop-blur-lg sm:p-5 dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
-            <div className="mb-3 inline-flex rounded-lg bg-emerald-500/10 p-2 text-emerald-600 dark:text-emerald-400">
-              <Clock className="h-4 w-4" />
+            <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200/90 bg-zinc-50 dark:border-white/10 dark:bg-white/[0.04]">
+              <PacingCadenceIcon className="h-6 w-6" />
             </div>
             <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
               Human-like Send Pacing
@@ -258,8 +253,8 @@ export default async function LandingPage() {
             </p>
           </div>
           <div className="rounded-2xl border border-zinc-200 bg-white/92 p-4 shadow-xs backdrop-blur-lg sm:p-5 dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
-            <div className="mb-3 inline-flex rounded-lg bg-sky-500/10 p-2 text-sky-600 dark:text-sky-400">
-              <Layers className="h-4 w-4" />
+            <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200/90 bg-zinc-50 dark:border-white/10 dark:bg-white/[0.04]">
+              <ParallelQueueIcon className="h-6 w-6" />
             </div>
             <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
               Active Campaigns at Once
@@ -271,8 +266,8 @@ export default async function LandingPage() {
             </p>
           </div>
           <div className="rounded-2xl border border-zinc-200 bg-white/92 p-4 shadow-xs backdrop-blur-lg sm:p-5 dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
-            <div className="mb-3 inline-flex rounded-lg bg-amber-500/10 p-2 text-amber-600 dark:text-amber-400">
-              <MailCheck className="h-4 w-4" />
+            <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200/90 bg-zinc-50 dark:border-white/10 dark:bg-white/[0.04]">
+              <MailboxGaugeIcon className="h-6 w-6" />
             </div>
             <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
               Mailboxes &amp; Daily Caps
@@ -296,7 +291,9 @@ export default async function LandingPage() {
       >
         <div className="mx-auto grid max-w-6xl gap-4 px-4 sm:gap-6 sm:px-6 md:grid-cols-3">
           <div className="rounded-2xl border border-zinc-200 bg-white/92 p-5 shadow-xs backdrop-blur-lg sm:p-6 dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
-            <Globe className="h-7 w-7 text-emerald-500 dark:text-emerald-400" />
+            <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-200/90 bg-zinc-50 dark:border-white/10 dark:bg-white/[0.04]">
+              <SpaceshipLinkIcon className="h-7 w-7" />
+            </div>
             <h3 className="mt-4 text-lg font-semibold text-zinc-900 dark:text-white">
               Spaceship SellerHub API
             </h3>
@@ -307,7 +304,9 @@ export default async function LandingPage() {
             </p>
           </div>
           <div className="rounded-2xl border border-zinc-200 bg-white/92 p-5 shadow-xs backdrop-blur-lg sm:p-6 dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
-            <RefreshCw className="h-7 w-7 text-amber-500 dark:text-amber-400" />
+            <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-200/90 bg-zinc-50 dark:border-white/10 dark:bg-white/[0.04]">
+              <AfternicFeedIcon className="h-7 w-7" />
+            </div>
             <h3 className="mt-4 text-lg font-semibold text-zinc-900 dark:text-white">
               Afternic v3 Portfolio Sync
             </h3>
@@ -318,7 +317,9 @@ export default async function LandingPage() {
             </p>
           </div>
           <div className="rounded-2xl border border-zinc-200 bg-white/92 p-5 shadow-xs backdrop-blur-lg sm:p-6 dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
-            <Lock className="h-7 w-7 text-teal-600 dark:text-teal-400" />
+            <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-200/90 bg-zinc-50 dark:border-white/10 dark:bg-white/[0.04]">
+              <EncryptedVaultIcon className="h-7 w-7" />
+            </div>
             <h3 className="mt-4 text-lg font-semibold text-zinc-900 dark:text-white">
               Your Own Mailboxes
             </h3>
@@ -438,6 +439,9 @@ export default async function LandingPage() {
           <div className="flex items-center gap-5">
             <Link href="/faq" className="hover:text-zinc-900 dark:hover:text-zinc-300">
               FAQ
+            </Link>
+            <Link href="/changelog" className="hover:text-zinc-900 dark:hover:text-zinc-300">
+              Changelog
             </Link>
             <Link href="/terms" className="hover:text-zinc-900 dark:hover:text-zinc-300">
               Terms

@@ -12,5 +12,5 @@
   </defs>
   <rect width="512" height="512" rx="112" fill="#09090b"/>
   <circle cx="240" cy="278" r="124" stroke="#f4f4f5" stroke-width="66" mask="url(#f-m)"/>
-  <path d="M 332 84 H 434 V 186 H 402 V 116 H 332 Z" fill="url(#f-g)"/>
+  <path d="M 332 84 H 434 V 186 A 157 157 0 0 0 332 84 Z" fill="url(#f-g)"/>
 </svg>

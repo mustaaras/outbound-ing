@@ -73,7 +73,7 @@ export function BrandLogo({
           mask={`url(#${maskId})`}
         />
         <path
-          d="M 332 84 H 434 V 186 H 402 V 116 H 332 Z"
+          d="M 332 84 H 434 V 186 A 157 157 0 0 0 332 84 Z"
           fill={`url(#${gradId})`}
         />
       </svg>

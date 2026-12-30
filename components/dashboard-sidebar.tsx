@@ -5,12 +5,6 @@ import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useTheme } from "next-themes";
 import {
-  Rocket,
-  Globe,
-  Bot,
-  Mail,
-  Plug,
-  CreditCard,
   LogOut,
   Sun,
   Moon,
@@ -20,15 +14,24 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BrandLogo } from "@/components/brand-logo";
+import {
+  AdminConsoleIcon,
+  AutopilotOrbIcon,
+  BillingCardIcon,
+  IntegrationsNodeIcon,
+  MailboxGaugeIcon,
+  OutboundTrackIcon,
+  PortfolioSyncIcon,
+} from "@/components/icons/outbound-icons";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
-  { href: "/dashboard", label: "Campaigns", icon: Rocket },
-  { href: "/dashboard/portfolio", label: "Portfolio", icon: Globe },
-  { href: "/dashboard/autopilot", label: "Autopilot", icon: Bot },
-  { href: "/dashboard/mailboxes", label: "Mailboxes", icon: Mail },
-  { href: "/dashboard/integrations", label: "Integrations", icon: Plug },
-  { href: "/dashboard/billing", label: "Billing & Settings", icon: CreditCard },
+  { href: "/dashboard", label: "Campaigns", icon: OutboundTrackIcon },
+  { href: "/dashboard/portfolio", label: "Portfolio", icon: PortfolioSyncIcon },
+  { href: "/dashboard/autopilot", label: "Autopilot", icon: AutopilotOrbIcon },
+  { href: "/dashboard/mailboxes", label: "Mailboxes", icon: MailboxGaugeIcon },
+  { href: "/dashboard/integrations", label: "Integrations", icon: IntegrationsNodeIcon },
+  { href: "/dashboard/billing", label: "Billing & Settings", icon: BillingCardIcon },
 ];
 
 const MOBILE_PRIMARY_TABS = NAV_ITEMS.slice(0, 4);
@@ -39,12 +42,14 @@ export function DashboardSidebar({
   planId,
   sentToday,
   dailyCap,
+  isAdmin = false,
 }: {
   userEmail: string;
   planName: string;
   planId: string;
   sentToday: number;
   dailyCap: number;
+  isAdmin?: boolean;
 }) {
   const pathname = usePathname();
   const { resolvedTheme, setTheme } = useTheme();
@@ -57,7 +62,15 @@ export function DashboardSidebar({
 
   const isMoreActive =
     pathname.startsWith("/dashboard/integrations") ||
-    pathname.startsWith("/dashboard/billing");
+    pathname.startsWith("/dashboard/billing") ||
+    pathname.startsWith("/dashboard/admin");
+
+  const navItems = isAdmin
+    ? [
+        ...NAV_ITEMS,
+        { href: "/dashboard/admin", label: "Admin", icon: AdminConsoleIcon },
+      ]
+    : NAV_ITEMS;
 
   useEffect(() => {
     if (!open) return;
@@ -90,23 +103,34 @@ export function DashboardSidebar({
       </div>
 
       <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
           const active = isActive(item.href);
+          const isAdminLink = item.href === "/dashboard/admin";
           return (
             <Link
               key={item.href}
               href={item.href}
               onClick={() => setOpen(false)}
               className={cn(
-                "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                "group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                 active
                   ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                   : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-white"
               )}
             >
-              <Icon className="h-4 w-4 shrink-0" />
-              {item.label}
+              <Icon
+                className={cn(
+                  "h-5 w-5 shrink-0 transition-opacity",
+                  active ? "opacity-100" : "opacity-75 group-hover:opacity-100"
+                )}
+              />
+              <span className="flex-1">{item.label}</span>
+              {isAdminLink && (
+                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">
+                  Admin
+                </span>
+              )}
             </Link>
           );
         })}
@@ -233,7 +257,12 @@ export function DashboardSidebar({
                     : "text-zinc-500 dark:text-zinc-400"
                 )}
               >
-                <Icon className="h-5 w-5 shrink-0" />
+                <Icon
+                  className={cn(
+                    "h-5 w-5 shrink-0 transition-opacity",
+                    active ? "opacity-100" : "opacity-65"
+                  )}
+                />
                 <span className="truncate">{item.label}</span>
               </Link>
             );

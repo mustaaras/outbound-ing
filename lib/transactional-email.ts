@@ -299,3 +299,317 @@ export async function sendReplyDetectedEmail(opts: {
 
   return sendTransactionalEmail({ to: opts.to, subject, text, html });
 }
+
+export interface WeeklyDigestDomainRow {
+  domain: string;
+  sent7d: number;
+  replied7d: number;
+  queued: number;
+  status: string;
+}
+
+export interface WeeklyDigestPayload {
+  to: string;
+  name?: string | null;
+  periodLabel: string;
+  planName: string;
+  sent7d: number;
+  followUps7d: number;
+  replied7d: number;
+  bounced7d: number;
+  discovered7d: number;
+  replyRate: number;
+  bounceRate: number;
+  draftsAwaitingReview: number;
+  mailboxErrors: number;
+  activeDomains: number;
+  autopilotEnabled: boolean;
+  autopilotRemaining: number;
+  nextDomainName?: string | null;
+  topDomains: WeeklyDigestDomainRow[];
+  unsubscribeUrl: string;
+  isTest?: boolean;
+}
+
+/**
+ * Editorial / brokerage-desk weekly dispatch email (light Swiss ledger aesthetic).
+ * Deliberately distinct from dark alert templates — clean typography, hairline rules,
+ * tabular numbers, zero emojis or hype copy.
+ */
+export async function sendWeeklyDigestEmail(payload: WeeklyDigestPayload) {
+  const appUrl = getAppUrl();
+  const displayName = payload.name?.trim() || "there";
+  const prefix = payload.isTest ? "[TEST] " : "";
+  const subject = `${prefix}Weekly dispatch — ${payload.sent7d} sent, ${payload.replied7d} ${
+    payload.replied7d === 1 ? "reply" : "replies"
+  } (${payload.periodLabel})`;
+
+  const deskNotes: string[] = [];
+  if (payload.draftsAwaitingReview > 0) {
+    deskNotes.push(
+      `${payload.draftsAwaitingReview} draft${
+        payload.draftsAwaitingReview === 1 ? "" : "s"
+      } waiting for your review before sending.`
+    );
+  }
+  if (payload.mailboxErrors > 0) {
+    deskNotes.push(
+      `${payload.mailboxErrors} connected mailbox${
+        payload.mailboxErrors === 1 ? " reported" : "es reported"
+      } a connection error — check Mailboxes.`
+    );
+  }
+  if (payload.autopilotEnabled) {
+    deskNotes.push(
+      payload.nextDomainName
+        ? `Autopilot is active (${payload.autopilotRemaining} remaining in queue). Next up: ${payload.nextDomainName}.`
+        : `Autopilot is active — ${payload.autopilotRemaining} domain${
+            payload.autopilotRemaining === 1 ? "" : "s"
+          } remaining in queue.`
+    );
+  }
+
+  const textLines = [
+    `OUTBOUND.ING — WEEKLY DISPATCH`,
+    `${payload.periodLabel} · ${payload.planName} Plan`,
+    ``,
+    `Hi ${displayName},`,
+    ``,
+    `Here is your 7-day outbound ledger:`,
+    `- Emails sent: ${payload.sent7d}`,
+    `- Buyer replies: ${payload.replied7d} (${payload.replyRate}% reply rate)`,
+    `- Follow-ups sent: ${payload.followUps7d}`,
+    `- Bounces: ${payload.bounced7d} (${payload.bounceRate}%)`,
+    `- Prospects discovered: ${payload.discovered7d}`,
+    `- Active portfolio domains: ${payload.activeDomains}`,
+  ];
+
+  if (payload.topDomains.length > 0) {
+    textLines.push(``, `CAMPAIGN ACTIVITY`);
+    for (const d of payload.topDomains) {
+      textLines.push(
+        `- ${d.domain}: ${d.sent7d} sent, ${d.replied7d} replied, ${d.queued} queued (${d.status})`
+      );
+    }
+  }
+
+  if (deskNotes.length > 0) {
+    textLines.push(``, `DESK NOTES`);
+    for (const note of deskNotes) textLines.push(`- ${note}`);
+  }
+
+  textLines.push(
+    ``,
+    `Open dashboard: ${appUrl}/dashboard`,
+    ``,
+    `Manage preferences: ${appUrl}/dashboard/billing`,
+    `Unsubscribe from weekly dispatch: ${payload.unsubscribeUrl}`
+  );
+
+  const ledgerRowsHtml =
+    payload.topDomains.length > 0
+      ? payload.topDomains
+          .map(
+            (row) => `
+          <tr>
+            <td style="padding:11px 0;border-bottom:1px solid #ececea;font-size:13px;font-weight:600;color:#111113;">
+              ${escapeHtml(row.domain)}
+              <div style="font-size:10px;font-weight:500;letter-spacing:0.06em;text-transform:uppercase;color:#71717a;margin-top:2px;">
+                ${escapeHtml(row.status)}
+              </div>
+            </td>
+            <td align="right" style="padding:11px 0;border-bottom:1px solid #ececea;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#18181b;font-variant-numeric:tabular-nums;">
+              ${row.sent7d}
+            </td>
+            <td align="right" style="padding:11px 0;border-bottom:1px solid #ececea;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;font-weight:600;color:${
+              row.replied7d > 0 ? "#059669" : "#71717a"
+            };font-variant-numeric:tabular-nums;">
+              ${row.replied7d}
+            </td>
+            <td align="right" style="padding:11px 0;border-bottom:1px solid #ececea;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#52525b;font-variant-numeric:tabular-nums;">
+              ${row.queued}
+            </td>
+          </tr>`
+          )
+          .join("")
+      : `<tr>
+          <td colspan="4" style="padding:16px 0;font-size:13px;color:#71717a;">
+            No active campaign sends recorded in this 7-day window.
+          </td>
+        </tr>`;
+
+  const deskNotesHtml =
+    deskNotes.length > 0
+      ? `
+        <div style="margin-top:28px;border-top:2px solid #09090b;padding-top:16px;">
+          <div style="font-size:10px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#52525b;margin-bottom:10px;">
+            Desk Notes
+          </div>
+          ${deskNotes
+            .map(
+              (n) =>
+                `<p style="margin:0 0 8px;padding-left:12px;border-left:2px solid #059669;font-size:13px;line-height:1.55;color:#27272a;">${escapeHtml(
+                  n
+                )}</p>`
+            )
+            .join("")}
+        </div>`
+      : "";
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f4f1;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#111113;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(
+    `${payload.sent7d} emails sent, ${payload.replied7d} replies, ${payload.discovered7d} prospects discovered (${payload.periodLabel}).`
+  )}</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f4f1;padding:32px 14px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border:1px solid #e2e2dd;">
+          <!-- Masthead -->
+          <tr>
+            <td style="padding:28px 32px 20px;border-bottom:2px solid #09090b;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="font-size:18px;font-weight:700;letter-spacing:-0.03em;color:#09090b;">
+                    outbound<span style="color:#059669;">.ing</span>
+                  </td>
+                  <td align="right" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;letter-spacing:0.12em;text-transform:uppercase;color:#71717a;">
+                    Weekly Dispatch
+                  </td>
+                </tr>
+              </table>
+              <div style="margin-top:16px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;letter-spacing:0.06em;text-transform:uppercase;color:#52525b;">
+                ${escapeHtml(payload.periodLabel)} &nbsp;&middot;&nbsp; ${escapeHtml(
+    payload.planName
+  )} Plan${payload.isTest ? " &nbsp;&middot;&nbsp; TEST PREVIEW" : ""}
+              </div>
+              <h1 style="margin:8px 0 0;font-size:24px;font-weight:700;letter-spacing:-0.02em;line-height:1.22;color:#09090b;">
+                Your 7-day outbound ledger, ${escapeHtml(displayName)}.
+              </h1>
+            </td>
+          </tr>
+
+          <!-- KPI Strip -->
+          <tr>
+            <td style="padding:0 32px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-bottom:1px solid #e2e2dd;">
+                <tr>
+                  <td width="25%" style="padding:20px 8px 20px 0;border-right:1px solid #ececea;vertical-align:top;">
+                    <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9px;letter-spacing:0.1em;text-transform:uppercase;color:#71717a;">
+                      Sent (7d)
+                    </div>
+                    <div style="margin-top:6px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:24px;font-weight:700;color:#09090b;font-variant-numeric:tabular-nums;">
+                      ${payload.sent7d}
+                    </div>
+                    <div style="margin-top:2px;font-size:11px;color:#71717a;">
+                      ${payload.discovered7d} found
+                    </div>
+                  </td>
+                  <td width="25%" style="padding:20px 8px 20px 14px;border-right:1px solid #ececea;vertical-align:top;">
+                    <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9px;letter-spacing:0.1em;text-transform:uppercase;color:#71717a;">
+                      Replies
+                    </div>
+                    <div style="margin-top:6px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:24px;font-weight:700;color:#059669;font-variant-numeric:tabular-nums;">
+                      ${payload.replied7d}
+                    </div>
+                    <div style="margin-top:2px;font-size:11px;color:#71717a;">
+                      ${payload.replyRate}% rate
+                    </div>
+                  </td>
+                  <td width="25%" style="padding:20px 8px 20px 14px;border-right:1px solid #ececea;vertical-align:top;">
+                    <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9px;letter-spacing:0.1em;text-transform:uppercase;color:#71717a;">
+                      Follow-ups
+                    </div>
+                    <div style="margin-top:6px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:24px;font-weight:700;color:#09090b;font-variant-numeric:tabular-nums;">
+                      ${payload.followUps7d}
+                    </div>
+                    <div style="margin-top:2px;font-size:11px;color:#71717a;">
+                      ${payload.activeDomains} domains
+                    </div>
+                  </td>
+                  <td width="25%" style="padding:20px 0 20px 14px;vertical-align:top;">
+                    <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9px;letter-spacing:0.1em;text-transform:uppercase;color:#71717a;">
+                      Bounces
+                    </div>
+                    <div style="margin-top:6px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:24px;font-weight:700;color:${
+                      payload.bounced7d > 0 ? "#b91c1c" : "#09090b"
+                    };font-variant-numeric:tabular-nums;">
+                      ${payload.bounced7d}
+                    </div>
+                    <div style="margin-top:2px;font-size:11px;color:#71717a;">
+                      ${payload.bounceRate}% rate
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Campaign Ledger -->
+          <tr>
+            <td style="padding:26px 32px 30px;">
+              <div style="font-size:10px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#52525b;margin-bottom:8px;">
+                Campaign Activity
+              </div>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <thead>
+                  <tr>
+                    <th align="left" style="padding:0 0 8px;border-bottom:1px solid #09090b;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9px;letter-spacing:0.1em;text-transform:uppercase;color:#71717a;font-weight:600;">
+                      Domain
+                    </th>
+                    <th align="right" style="padding:0 0 8px;border-bottom:1px solid #09090b;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9px;letter-spacing:0.1em;text-transform:uppercase;color:#71717a;font-weight:600;">
+                      Sent
+                    </th>
+                    <th align="right" style="padding:0 0 8px;border-bottom:1px solid #09090b;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9px;letter-spacing:0.1em;text-transform:uppercase;color:#71717a;font-weight:600;">
+                      Replies
+                    </th>
+                    <th align="right" style="padding:0 0 8px;border-bottom:1px solid #09090b;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9px;letter-spacing:0.1em;text-transform:uppercase;color:#71717a;font-weight:600;">
+                      Queued
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${ledgerRowsHtml}
+                </tbody>
+              </table>
+
+              ${deskNotesHtml}
+
+              <div style="margin-top:28px;">
+                <a href="${escapeHtml(appUrl)}/dashboard" style="display:inline-block;background:#09090b;color:#ffffff;font-size:13px;font-weight:600;letter-spacing:0.01em;text-decoration:none;padding:12px 22px;">
+                  Open Campaigns &rarr;
+                </a>
+              </div>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="padding:18px 32px;background:#fafaf8;border-top:1px solid #e2e2dd;font-size:11px;line-height:1.6;color:#71717a;">
+              You receive this weekly dispatch on Mondays because you have an active outbound.ing account.
+              <br />
+              <a href="${escapeHtml(appUrl)}/dashboard/billing" style="color:#18181b;text-decoration:underline;">Email preferences</a>
+              &nbsp;&middot;&nbsp;
+              <a href="${escapeHtml(payload.unsubscribeUrl)}" style="color:#18181b;text-decoration:underline;">Unsubscribe from weekly dispatch</a>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  return sendTransactionalEmail({
+    to: payload.to,
+    subject,
+    text: textLines.join("\n"),
+    html,
+  });
+}

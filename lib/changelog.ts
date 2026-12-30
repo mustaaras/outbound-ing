@@ -1,0 +1,100 @@
+export type ChangelogTag = "New" | "Improved" | "Fixed";
+
+export interface ChangelogItem {
+  tag: ChangelogTag;
+  text: string;
+}
+
+export interface ChangelogEntry {
+  version: string;
+  date: string;
+  title: string;
+  summary: string;
+  changes: ChangelogItem[];
+}
+
+export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    version: "v1.4",
+    date: "December 30, 2026",
+    title: "Weekly Campaign Dispatch, Local Quota Resets & Custom Icons",
+    summary:
+      "A clean Monday outreach ledger in your inbox, timezone-aware daily quota reset notices, and a bespoke geometric icon system across the product.",
+    changes: [
+      {
+        tag: "New",
+        text: "Weekly Campaign Dispatch email sent every Monday with 7-day emails sent, buyer replies, follow-ups, bounces, domain-by-domain activity, and Desk Notes (with a preference toggle in Billing & Settings and 1-click unsubscribe).",
+      },
+      {
+        tag: "New",
+        text: "Daily quota full log entry in Live Activity and a dashboard banner displaying the exact time sending will automatically resume in your local timezone.",
+      },
+      {
+        tag: "Improved",
+        text: "Replaced generic icons across the landing page and dashboard navigation with a custom geometric duotone icon pool matching the brand mark.",
+      },
+      {
+        tag: "Improved",
+        text: "Refined the outbound.ing logo and favicon with a solid curved emerald arrowhead concentric with the O.",
+      },
+    ],
+  },
+  {
+    version: "v1.3",
+    date: "December 30, 2026",
+    title: "Full FAQ, Unlimited Portfolio Domains & Per-Mailbox Pacing",
+    summary:
+      "Clearer documentation, removed domain count caps across every plan, safer per-mailbox sending limits, and hardened Stripe subscription handling.",
+    changes: [
+      {
+        tag: "New",
+        text: "Added a comprehensive FAQ (/faq) and featured homepage section covering buyer discovery, Autopilot, Afternic/Spaceship sync benefits, send pacing, deliverability, and pricing.",
+      },
+      {
+        tag: "New",
+        text: "Added explicit risk confirmation whenever setting a mailbox or Autopilot daily cap above 80 emails/day, plus inline Edit Cap controls on existing mailboxes.",
+      },
+      {
+        tag: "Improved",
+        text: "Removed domain count caps on Free, Starter, and Pro plans (manual, CSV, and API-synced). Updated Starter to 2 mailboxes (max 50/day each, 100/day total) and Pro to 5 mailboxes (max 120/day each, 360/day total).",
+      },
+      {
+        tag: "Improved",
+        text: "Switched send pacing to operate independently per mailbox so multiple connected inboxes stay individually protected while scaling daily throughput.",
+      },
+      {
+        tag: "Fixed",
+        text: "Made dark-mode dashboard tables, cards, and empty states fully opaque so the background pattern no longer bleeds through content.",
+      },
+      {
+        tag: "Fixed",
+        text: "Hardened Stripe checkout, Billing Portal switching (preventing duplicate subscriptions), webhook period tracking, and post-checkout confirmation banners.",
+      },
+    ],
+  },
+  {
+    version: "v1.2",
+    date: "December 30, 2026",
+    title: "Outreach Playbooks, Safer Pacing & Streamlined Mailbox Setup",
+    summary:
+      "More control over how campaigns pick domains and write emails, stronger anti-burst sending protection, and faster mobile & mailbox workflows.",
+    changes: [
+      {
+        tag: "New",
+        text: "Added user-selectable sync & Autopilot queue priority (Soonest Expiring, Highest Price, Lowest Price, or A–Z), outreach playbooks, and optional custom AI instructions.",
+      },
+      {
+        tag: "Improved",
+        text: "Enforced a hard 3-minute minimum send gap with 15–60s randomized jitter across all campaigns, and added a step-by-step Gmail App Password guide.",
+      },
+      {
+        tag: "Improved",
+        text: "Streamlined mailbox setup with Spacemail, Namecheap Private Email, and a 3-field preset flow.",
+      },
+      {
+        tag: "Improved",
+        text: "Overhauled mobile layouts with bottom dashboard navigation, responsive prospect/domain cards, and improved modals.",
+      },
+    ],
+  },
+];

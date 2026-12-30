@@ -3,15 +3,17 @@
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
-  Bot,
   Loader2,
   CheckCircle2,
   AlertCircle,
   AlertTriangle,
   Save,
   ShieldCheck,
-  Lock,
 } from "lucide-react";
+import {
+  AutopilotOrbIcon,
+  EncryptedVaultIcon,
+} from "@/components/icons/outbound-icons";
 import { HIGH_VOLUME_DAILY_CAP_THRESHOLD } from "@/lib/plans";
 import { formatCurrency } from "@/lib/utils";
 import {
@@ -196,7 +198,7 @@ export default function AutopilotPage() {
       {!autopilotAllowed && (
         <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center dark:border-amber-500/30 dark:bg-amber-500/10">
           <div className="flex items-start gap-3">
-            <Lock className="mt-0.5 h-5 w-5 text-amber-600 dark:text-amber-400" />
+            <EncryptedVaultIcon className="mt-0.5 h-5 w-5 shrink-0" />
             <div>
               <p className="text-sm font-medium text-amber-900 dark:text-amber-300">
                 Autopilot is available on Starter ($5/mo) & Pro ($12/mo) plans
@@ -268,7 +270,7 @@ export default function AutopilotPage() {
       {summary?.nextDomain && (
         <div className="flex flex-col items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-3.5 dark:border-emerald-500/20 dark:bg-emerald-500/[0.06]">
           <div className="flex min-w-0 items-start gap-2.5 sm:items-center">
-            <Bot className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 sm:mt-0 dark:text-emerald-400" />
+            <AutopilotOrbIcon className="mt-0.5 h-5 w-5 shrink-0 sm:mt-0" />
             <span className="break-all text-zinc-700 dark:text-zinc-300">
               Next up in queue:{" "}
               <strong className="text-zinc-900 dark:text-white">{summary.nextDomain.name}</strong>
