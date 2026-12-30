@@ -37,7 +37,7 @@ export default function TermsPage() {
               1. Acceptable Outbound Use
             </h2>
             <p className="mt-2">
-              outbound.ing provides software to help domain owners discover potential end-user buyers and send relevant 1-to-1 outreach from their own connected mailboxes. You are responsible for complying with applicable anti-spam laws (including CAN-SPAM, GDPR, and CASL), honoring opt-out requests immediately, and only contacting prospects about domains you legitimately own or represent.
+              outbound.ing is operated by HttpsLabs LLC (&ldquo;we&rdquo;, &ldquo;us&rdquo;, &ldquo;our&rdquo;) and provides software to help domain owners discover potential end-user buyers and send relevant 1-to-1 outreach from their own connected mailboxes. You are responsible for complying with applicable anti-spam laws (including CAN-SPAM, GDPR, and CASL), honoring opt-out requests immediately, and only contacting prospects about domains you legitimately own or represent.
             </p>
           </section>
           <section>
@@ -75,7 +75,7 @@ export default function TermsPage() {
               5. Disclaimer
             </h2>
             <p className="mt-2">
-              outbound.ing is provided &ldquo;as is&rdquo; without warranties of guaranteed domain sales, email deliverability rates, or uninterrupted third-party API availability.
+              outbound.ing is provided by HttpsLabs LLC &ldquo;as is&rdquo; without warranties of guaranteed domain sales, email deliverability rates, or uninterrupted third-party API availability.
             </p>
           </section>
           <section>
@@ -83,7 +83,7 @@ export default function TermsPage() {
               6. Contact
             </h2>
             <p className="mt-2">
-              Questions about these terms? Email{" "}
+              Questions about these terms? Contact HttpsLabs LLC at{" "}
               <a
                 href="mailto:support@outbound.ing"
                 className="text-emerald-600 hover:underline dark:text-emerald-400"

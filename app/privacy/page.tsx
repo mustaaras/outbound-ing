@@ -37,7 +37,7 @@ export default function PrivacyPage() {
               1. Information We Collect
             </h2>
             <p className="mt-2">
-              We collect your account name, email address, authentication data (or Google OAuth profile email/name), portfolio domains you add or sync, campaign settings, and suppression lists.
+              This Privacy Policy describes how HttpsLabs LLC (&ldquo;we&rdquo;, &ldquo;us&rdquo;, &ldquo;our&rdquo;), operator of outbound.ing, collects and handles your information. We collect your account name, email address, authentication data (or Google OAuth profile email/name), portfolio domains you add or sync, campaign settings, and suppression lists.
             </p>
           </section>
           <section>
@@ -53,7 +53,7 @@ export default function PrivacyPage() {
               3. Third-Party Services
             </h2>
             <p className="mt-2">
-              We use Brevo for transactional emails (welcome, password reset, billing, and reply alerts), Stripe for subscription billing, Cloudflare Turnstile for bot protection, and configured LLM providers to generate outreach drafts. We never sell your personal data or domain portfolio.
+              We use Brevo for transactional emails (welcome, password reset, billing, reply alerts, and optional weekly campaign dispatches), Stripe for subscription billing, Cloudflare Turnstile for bot protection, and configured LLM providers to generate outreach drafts. We never sell your personal data or domain portfolio.
             </p>
           </section>
           <section>
@@ -61,7 +61,7 @@ export default function PrivacyPage() {
               4. Data Deletion & Contact
             </h2>
             <p className="mt-2">
-              You may disconnect mailboxes, remove API keys, or delete campaigns at any time inside your dashboard. To request full account deletion, email{" "}
+              You may disconnect mailboxes, remove API keys, or delete campaigns at any time inside your dashboard. To request full account deletion or exercise privacy rights, contact HttpsLabs LLC at{" "}
               <a
                 href="mailto:support@outbound.ing"
                 className="text-emerald-600 hover:underline dark:text-emerald-400"

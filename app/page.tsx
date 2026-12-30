@@ -435,7 +435,7 @@ export default async function LandingPage() {
           <Link href="/">
             <BrandLogo size="sm" />
           </Link>
-          <p>© {new Date().getFullYear()} outbound.ing — Autonomous Domain Outbound</p>
+          <p>© {new Date().getFullYear()} HttpsLabs LLC · outbound.ing</p>
           <div className="flex items-center gap-5">
             <Link href="/faq" className="hover:text-zinc-900 dark:hover:text-zinc-300">
               FAQ
