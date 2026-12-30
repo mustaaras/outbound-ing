@@ -7,7 +7,6 @@ import {
   Play,
   Pause,
   Loader2,
-  Sparkles,
   Send,
   Trash2,
   RotateCcw,
@@ -143,12 +142,12 @@ function CampaignsInner() {
   const [mode, setMode] = useState<"autopilot" | "review">("review");
   const [outreachStyle, setOutreachStyle] = useState<OutreachStyle>("direct_owner");
   const [customInstructions, setCustomInstructions] = useState("");
-  const [showInstructions, setShowInstructions] = useState(false);
+  const [showOptions, setShowOptions] = useState(false);
   const [minFitScore, setMinFitScore] = useState("45");
   const [selectedScopes, setSelectedScopes] = useState<string[]>(
     ALL_SCOPES.map((s) => s.id)
   );
-  const [showTerminal, setShowTerminal] = useState(true);
+  const [showTerminal, setShowTerminal] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [jobFilter, setJobFilter] = useState<string>("all");
   const [editingJob, setEditingJob] = useState<ProspectJob | null>(null);
@@ -321,24 +320,20 @@ function CampaignsInner() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">
-            Outbound Campaigns
+            Campaigns
           </h1>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            Launch autonomous buyer discovery, verify emails, and send from your mailboxes.
+            Find buyers, verify emails, and send from your mailboxes.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs dark:border-white/10 dark:bg-white/5">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300">
             <span
               className={`h-2 w-2 rounded-full ${
-                system?.worker.running ? "bg-emerald-400 animate-pulse" : "bg-zinc-500"
+                system?.worker.running ? "bg-emerald-500 animate-pulse" : "bg-zinc-400"
               }`}
             />
             {system?.worker.running ? "Worker Live" : "Worker Idle"}
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300">
-            <Sparkles className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400" />
-            {system?.llm ? `${system.llm.provider}` : "Template mode"}
           </span>
           <select
             aria-label="Send pacing interval"
@@ -410,25 +405,25 @@ function CampaignsInner() {
         onSubmit={handleLaunch}
         className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-5 dark:border-white/10 dark:bg-white/[0.03]"
       >
-        <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mb-3.5 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">
-            Launch New Campaign
+            New Campaign
           </h2>
           <Link
             href="/dashboard/portfolio"
-            className="text-xs font-medium text-emerald-500 hover:underline"
+            className="text-xs font-medium text-zinc-500 hover:text-emerald-600 dark:text-zinc-400 dark:hover:text-emerald-400"
           >
-            Or bulk import / sync portfolio →
+            Or import / sync portfolio →
           </Link>
         </div>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-12">
+        <div className="grid grid-cols-2 gap-2.5 md:grid-cols-12">
           <input
             type="text"
             required
             value={seedDomain}
             onChange={(e) => setSeedDomain(e.target.value)}
             placeholder="Domain to sell (e.g. cloudpulse.com)"
-            className="col-span-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-base text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none sm:text-sm md:col-span-4 dark:border-white/10 dark:bg-white/5 dark:text-white"
+            className="col-span-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-base text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none sm:text-sm md:col-span-5 dark:border-white/10 dark:bg-white/5 dark:text-white"
           />
           <input
             type="number"
@@ -436,25 +431,19 @@ function CampaignsInner() {
             value={askingPrice}
             onChange={(e) => setAskingPrice(e.target.value)}
             placeholder="Asking $ (opt.)"
-            className="col-span-1 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-base text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none sm:text-sm md:col-span-2 dark:border-white/10 dark:bg-white/5 dark:text-white"
-          />
-          <input
-            type="number"
-            min="0"
-            max="95"
-            value={minFitScore}
-            onChange={(e) => setMinFitScore(e.target.value)}
-            title="Minimum fit score (0-95)"
-            placeholder="Min Fit"
-            className="col-span-1 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm md:col-span-1 dark:border-white/10 dark:bg-white/5 dark:text-white"
+            className="col-span-1 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-base text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none sm:text-sm md:col-span-2 dark:border-white/10 dark:bg-white/5 dark:text-white"
           />
           <select
-            value={mode}
-            onChange={(e) => setMode(e.target.value as "autopilot" | "review")}
-            className="col-span-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm md:col-span-2 dark:border-white/10 dark:bg-zinc-900 dark:text-white"
+            aria-label="AI Outreach Playbook"
+            value={outreachStyle}
+            onChange={(e) => setOutreachStyle(e.target.value as OutreachStyle)}
+            className="col-span-1 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm md:col-span-2 dark:border-white/10 dark:bg-zinc-900 dark:text-white"
           >
-            <option value="review">Review Drafts First</option>
-            <option value="autopilot">Auto-Send (Autopilot)</option>
+            {OUTREACH_STYLES.map((st) => (
+              <option key={st.id} value={st.id}>
+                {st.badge}
+              </option>
+            ))}
           </select>
           <button
             type="submit"
@@ -471,86 +460,135 @@ function CampaignsInner() {
             )}
           </button>
         </div>
-        <div className="no-scrollbar mt-3 flex items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:pb-0">
-          <span className="mr-1 shrink-0 text-[11px] font-medium text-zinc-500">Scopes:</span>
-          {ALL_SCOPES.map((s) => {
-            const on = selectedScopes.includes(s.id);
-            return (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => toggleScope(s.id)}
-                className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
-                  on
-                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-500 dark:text-emerald-300"
-                    : "border-zinc-200 text-zinc-400 hover:text-zinc-600 dark:border-white/10 dark:hover:text-zinc-200"
-                }`}
-              >
-                {s.label}
-              </button>
-            );
-          })}
-        </div>
 
-        <div className="mt-3 grid gap-3 border-t border-zinc-200 pt-3 sm:grid-cols-12 dark:border-white/10">
-          <div className="sm:col-span-5">
-            <label className="mb-1 block text-[11px] font-medium text-zinc-500">
-              AI Outreach Playbook
-            </label>
-            <select
-              value={outreachStyle}
-              onChange={(e) => setOutreachStyle(e.target.value as OutreachStyle)}
-              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/10 dark:bg-zinc-900 dark:text-white"
-            >
-              {OUTREACH_STYLES.map((st) => (
-                <option key={st.id} value={st.id}>
-                  {st.label}
-                </option>
-              ))}
-            </select>
-            <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-              {getOutreachStyleMeta(outreachStyle).description}
-            </p>
-          </div>
-          <div className="sm:col-span-7">
-            <button
-              type="button"
-              onClick={() => setShowInstructions((v) => !v)}
-              className="mb-1 inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
-            >
-              {showInstructions ? (
-                <ChevronUp className="h-3 w-3" />
-              ) : (
-                <ChevronDown className="h-3 w-3" />
-              )}
-              Custom AI instructions (optional)
-            </button>
-            {showInstructions && (
-              <textarea
-                rows={2}
-                maxLength={400}
-                value={customInstructions}
-                onChange={(e) => setCustomInstructions(e.target.value)}
-                placeholder="e.g. Mention we also accept payment plans or keep it casual and direct."
-                className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/10 dark:bg-white/5 dark:text-white"
-              />
+        <div className="mt-3">
+          <button
+            type="button"
+            onClick={() => setShowOptions((v) => !v)}
+            className="inline-flex flex-wrap items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+          >
+            {showOptions ? (
+              <ChevronUp className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5 shrink-0" />
             )}
-          </div>
+            <span className="font-medium">Options</span>
+            <span className="text-zinc-400 dark:text-zinc-500">
+              · {mode === "review" ? "Review drafts" : "Auto-send"} · {selectedScopes.length}/{ALL_SCOPES.length} scopes · Fit ≥ {minFitScore || 0}
+              {customInstructions.trim() ? " · Custom note" : ""}
+            </span>
+          </button>
+
+          {showOptions && (
+            <div className="mt-3 space-y-3 border-t border-zinc-200 pt-3 dark:border-white/10">
+              <div className="grid gap-3 sm:grid-cols-12">
+                <div className="sm:col-span-4">
+                  <label className="mb-1 block text-[11px] font-medium text-zinc-500">
+                    Sending Mode
+                  </label>
+                  <select
+                    value={mode}
+                    onChange={(e) => setMode(e.target.value as "autopilot" | "review")}
+                    className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/10 dark:bg-zinc-900 dark:text-white"
+                  >
+                    <option value="review">Review Drafts First</option>
+                    <option value="autopilot">Auto-Send (Autopilot)</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-[11px] font-medium text-zinc-500">
+                    Min Fit Score
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="95"
+                    value={minFitScore}
+                    onChange={(e) => setMinFitScore(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/10 dark:bg-white/5 dark:text-white"
+                  />
+                </div>
+                <div className="sm:col-span-6">
+                  <label className="mb-1 block text-[11px] font-medium text-zinc-500">
+                    Playbook Style
+                  </label>
+                  <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:border-white/10 dark:bg-white/[0.02] dark:text-zinc-300">
+                    <strong className="text-zinc-900 dark:text-white">
+                      {getOutreachStyleMeta(outreachStyle).label}:
+                    </strong>{" "}
+                    {getOutreachStyleMeta(outreachStyle).description}
+                  </p>
+                </div>
+              </div>
+
+              <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:pb-0">
+                <span className="mr-1 shrink-0 text-[11px] font-medium text-zinc-500">Scopes:</span>
+                {ALL_SCOPES.map((s) => {
+                  const on = selectedScopes.includes(s.id);
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => toggleScope(s.id)}
+                      className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                        on
+                          ? "border-zinc-900 bg-zinc-900 text-white dark:border-white/25 dark:bg-white/15 dark:text-white"
+                          : "border-zinc-200 text-zinc-400 hover:text-zinc-700 dark:border-white/10 dark:hover:text-zinc-200"
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-zinc-500">
+                  Custom AI Instructions (optional)
+                </label>
+                <textarea
+                  rows={2}
+                  maxLength={400}
+                  value={customInstructions}
+                  onChange={(e) => setCustomInstructions(e.target.value)}
+                  placeholder="e.g. Mention we also accept payment plans or keep it casual and direct."
+                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/10 dark:bg-white/5 dark:text-white"
+                />
+              </div>
+            </div>
+          )}
         </div>
       </form>
 
-      {/* Live Agent Terminal */}
-      <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-950 dark:border-white/10">
+      {/* Live Agent Log (collapsed by default for minimalism) */}
+      <div
+        className={`overflow-hidden rounded-xl border border-zinc-200 dark:border-white/10 ${
+          showTerminal ? "bg-zinc-950" : "bg-white dark:bg-white/[0.03]"
+        }`}
+      >
         <button
           type="button"
           onClick={() => setShowTerminal((v) => !v)}
-          className="flex w-full items-center justify-between px-4 py-2.5 text-xs font-medium text-zinc-300 hover:bg-white/5"
+          className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-xs font-medium transition ${
+            showTerminal
+              ? "text-zinc-300 hover:bg-white/5"
+              : "text-zinc-600 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-white/5"
+          }`}
         >
-          <span className="inline-flex items-center gap-2">
-            <Terminal className="h-3.5 w-3.5 text-emerald-400" />
-            Live Agent Log ({events.length})
+          <span className="flex min-w-0 items-center gap-2">
+            <Terminal className="h-3.5 w-3.5 shrink-0 text-emerald-500 dark:text-emerald-400" />
+            <span className="shrink-0">Live Activity ({events.length})</span>
+            {!showTerminal && events.length > 0 && (
+              <span className="hidden truncate font-normal text-zinc-400 sm:inline dark:text-zinc-500">
+                · {events[events.length - 1].message}
+              </span>
+            )}
           </span>
-          {showTerminal ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          {showTerminal ? (
+            <ChevronUp className="h-4 w-4 shrink-0" />
+          ) : (
+            <ChevronDown className="h-4 w-4 shrink-0" />
+          )}
         </button>
         {showTerminal && (
           <div
@@ -624,11 +662,11 @@ function CampaignsInner() {
                         {camp.sellDomain || camp.name}
                       </h3>
                       {statusBadge(camp.status)}
-                      <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium uppercase text-zinc-500 dark:bg-white/10 dark:text-zinc-400">
+                      <span className="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium uppercase text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300">
                         {camp.mode}
                       </span>
                       {camp.outreachStyle && (
-                        <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                        <span className="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300">
                           {getOutreachStyleMeta(camp.outreachStyle).badge}
                         </span>
                       )}
