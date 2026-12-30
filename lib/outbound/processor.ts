@@ -163,6 +163,10 @@ async function logDailyQuotaReachedOnce(params: {
   effectiveDailyCap: number;
   planName: string;
   now: Date;
+  maxPerMailboxDailyCap?: number;
+  activeMailboxCount?: number;
+  maxMailboxes?: number;
+  planDailyCap?: number;
 }): Promise<void> {
   const startOfDay = getStartOfDailyQuotaWindow(params.now);
   const nextResetAt = getNextDailyQuotaResetAt(params.now);
@@ -186,12 +190,48 @@ async function logDailyQuotaReachedOnce(params: {
 
   quotaLoggedDayByUser.set(memKey, dayKey);
   const token = `[[ts:${nextResetAt.toISOString()}]]`;
+  const canAddMailbox =
+    params.kind === "mailbox" &&
+    Boolean(params.maxMailboxes) &&
+    params.activeMailboxCount !== undefined &&
+    params.activeMailboxCount < (params.maxMailboxes as number) &&
+    Boolean(params.maxPerMailboxDailyCap);
+
   const message =
     params.kind === "plan"
       ? `Daily quota limit reached (${params.sentToday}/${params.effectiveDailyCap} emails sent today on ${params.planName} plan). Sending is paused and will automatically resume ${token}.`
-      : `All active mailboxes reached their daily send limit (${params.sentToday}/${params.effectiveDailyCap} account cap). Sending will automatically resume ${token} — or raise a mailbox cap / add another mailbox.`;
+      : canAddMailbox
+        ? `All connected mailboxes reached their daily limit (${params.sentToday} sent today). The ${params.maxPerMailboxDailyCap}/day per-mailbox limit is enforced for sender safety — add a ${params.activeMailboxCount === 1 ? "second" : "new"} mailbox (up to ${params.maxMailboxes} on ${params.planName}, up to ${params.planDailyCap ?? params.effectiveDailyCap}/day total) to increase your daily sending rate, or sending will automatically resume ${token}.`
+        : `All connected mailboxes reached their daily send limit (${params.sentToday}/${params.effectiveDailyCap} today). Sending will automatically resume ${token}.`;
 
   await logOutboundEvent(params.campaignId, "warning", scope, message);
+}
+
+export async function dailySentCountsByMailboxForUser(
+  userId: string,
+  mailboxIds?: string[],
+  now = new Date()
+): Promise<Map<string, number>> {
+  const startOfDay = getStartOfDailyQuotaWindow(now);
+  const rows = await db.outboundJob.groupBy({
+    by: ["senderMailboxId"],
+    where: {
+      sentAt: { gte: startOfDay },
+      campaign: { userId },
+      senderMailboxId:
+        mailboxIds && mailboxIds.length > 0
+          ? { in: mailboxIds }
+          : { not: null },
+    },
+    _count: { id: true },
+  });
+  const map = new Map<string, number>();
+  for (const row of rows) {
+    if (row.senderMailboxId) {
+      map.set(row.senderMailboxId, row._count.id);
+    }
+  }
+  return map;
 }
 
 export async function dailySentCountForUser(
@@ -272,6 +312,8 @@ async function pickAvailableMailboxForUser(
   sentToday: number;
   sentById: Map<string, number>;
   lastSentById: Map<string, Date>;
+  activeMailboxCount: number;
+  remainingMailboxCapacityExcludingPicked: number;
 }> {
   const sentById = new Map<string, number>();
   const lastSentById = new Map<string, Date>();
@@ -285,6 +327,8 @@ async function pickAvailableMailboxForUser(
       sentToday,
       sentById,
       lastSentById,
+      activeMailboxCount: 0,
+      remainingMailboxCapacityExcludingPicked: 0,
     };
   }
 
@@ -299,22 +343,15 @@ async function pickAvailableMailboxForUser(
       sentToday,
       sentById,
       lastSentById,
+      activeMailboxCount: 0,
+      remainingMailboxCapacityExcludingPicked: 0,
     };
   }
 
   const mailboxIds = mailboxes.map((m) => m.id);
-  const startOfDay = getStartOfDailyQuotaWindow(now);
 
-  const [counts, lastSentRows] = await Promise.all([
-    db.outboundJob.groupBy({
-      by: ["senderMailboxId"],
-      where: {
-        sentAt: { gte: startOfDay },
-        campaign: { userId },
-        senderMailboxId: { in: mailboxIds },
-      },
-      _count: { id: true },
-    }),
+  const [fetchedSentById, lastSentRows] = await Promise.all([
+    dailySentCountsByMailboxForUser(userId, mailboxIds, now),
     db.outboundJob.groupBy({
       by: ["senderMailboxId"],
       where: {
@@ -326,10 +363,8 @@ async function pickAvailableMailboxForUser(
     }),
   ]);
 
-  for (const row of counts) {
-    if (row.senderMailboxId) {
-      sentById.set(row.senderMailboxId, row._count.id);
-    }
+  for (const [id, count] of fetchedSentById.entries()) {
+    sentById.set(id, count);
   }
   for (const row of lastSentRows) {
     if (row.senderMailboxId && row._max.sentAt) {
@@ -360,6 +395,16 @@ async function pickAvailableMailboxForUser(
       continue;
     }
 
+    const remainingMailboxCapacityExcludingPicked = mailboxes.reduce(
+      (sum, other) => {
+        if (other.id === mb.id) return sum;
+        const otherUsed = sentById.get(other.id) || 0;
+        const otherCap = Math.min(other.dailyCap, maxPerMailboxDailyCap);
+        return sum + Math.max(0, otherCap - otherUsed);
+      },
+      0
+    );
+
     mailboxRotateByUser.set(userId, (idx + 1) % mailboxes.length);
     return {
       mailbox: mb,
@@ -368,6 +413,8 @@ async function pickAvailableMailboxForUser(
       sentToday,
       sentById,
       lastSentById,
+      activeMailboxCount: mailboxes.length,
+      remainingMailboxCapacityExcludingPicked,
     };
   }
 
@@ -380,6 +427,8 @@ async function pickAvailableMailboxForUser(
     sentToday,
     sentById,
     lastSentById,
+    activeMailboxCount: mailboxes.length,
+    remainingMailboxCapacityExcludingPicked: 0,
   };
 }
 
@@ -962,6 +1011,10 @@ async function executeSendPhase(batchSize: number): Promise<OutboundAction[]> {
             effectiveDailyCap,
             planName: plan.name,
             now,
+            maxPerMailboxDailyCap: plan.maxPerMailboxDailyCap,
+            activeMailboxCount: picked.activeMailboxCount,
+            maxMailboxes: plan.maxMailboxes,
+            planDailyCap: plan.dailySendCap,
           });
         }
         actions.push({
@@ -1296,6 +1349,30 @@ async function executeSendPhase(batchSize: number): Promise<OutboundAction[]> {
           planName: plan.name,
           now: sentAt,
         });
+      } else {
+        const pickedEffectiveCap = Math.min(
+          picked.mailbox.dailyCap,
+          plan.maxPerMailboxDailyCap
+        );
+        const pickedUsedAfter = (picked.sentById.get(picked.mailbox.id) || 0) + 1;
+        if (
+          pickedUsedAfter >= pickedEffectiveCap &&
+          picked.remainingMailboxCapacityExcludingPicked === 0
+        ) {
+          await logDailyQuotaReachedOnce({
+            userId,
+            campaignId: job.campaignId,
+            kind: "mailbox",
+            sentToday: picked.sentToday + 1,
+            effectiveDailyCap,
+            planName: plan.name,
+            now: sentAt,
+            maxPerMailboxDailyCap: plan.maxPerMailboxDailyCap,
+            activeMailboxCount: picked.activeMailboxCount,
+            maxMailboxes: plan.maxMailboxes,
+            planDailyCap: plan.dailySendCap,
+          });
+        }
       }
 
       actions.push({

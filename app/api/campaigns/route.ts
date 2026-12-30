@@ -9,6 +9,7 @@ import {
   MAX_SEND_GAP_SECONDS,
   MIN_SEND_GAP_SECONDS,
   dailySentCountForUser,
+  dailySentCountsByMailboxForUser,
   getEffectiveDailyCapForUser,
   getEffectiveSendGapSeconds,
   getNextDailyQuotaResetAt,
@@ -43,58 +44,82 @@ export async function GET() {
 
     startOutboundWorker();
 
-    const [campaigns, recentEvents, sentToday, portfolioAutopilot, mailboxes] =
-      await Promise.all([
-        db.outboundCampaign.findMany({
-          where: { userId: user.id },
-          orderBy: { createdAt: "desc" },
-          take: 40,
-          include: {
-            jobs: {
-              select: {
-                id: true,
-                domainName: true,
-                source: true,
-                sourceUrl: true,
-                sourceNote: true,
-                companyName: true,
-                companySummary: true,
-                fitScore: true,
-                angle: true,
-                status: true,
-                targetEmail: true,
-                emailSource: true,
-                emailVerificationStatus: true,
-                emailVerificationReason: true,
-                emailVerifiedAt: true,
-                subject: true,
-                body: true,
-                error: true,
-                sentAt: true,
-                followUpAt: true,
-                repliedAt: true,
-              },
-              orderBy: [{ fitScore: "desc" }, { domainName: "asc" }],
+    const [
+      campaigns,
+      recentEvents,
+      sentToday,
+      sentByMailbox,
+      portfolioAutopilot,
+      mailboxes,
+    ] = await Promise.all([
+      db.outboundCampaign.findMany({
+        where: { userId: user.id },
+        orderBy: { createdAt: "desc" },
+        take: 40,
+        include: {
+          jobs: {
+            select: {
+              id: true,
+              domainName: true,
+              source: true,
+              sourceUrl: true,
+              sourceNote: true,
+              companyName: true,
+              companySummary: true,
+              fitScore: true,
+              angle: true,
+              status: true,
+              targetEmail: true,
+              emailSource: true,
+              emailVerificationStatus: true,
+              emailVerificationReason: true,
+              emailVerifiedAt: true,
+              subject: true,
+              body: true,
+              error: true,
+              sentAt: true,
+              followUpAt: true,
+              repliedAt: true,
             },
+            orderBy: [{ fitScore: "desc" }, { domainName: "asc" }],
           },
-        }),
-        db.outboundEvent.findMany({
-          where: { campaign: { userId: user.id } },
-          orderBy: { createdAt: "desc" },
-          take: 100,
-          select: {
-            id: true,
-            campaignId: true,
-            level: true,
-            scope: true,
-            message: true,
-            createdAt: true,
-          },
-        }),
-        dailySentCountForUser(user.id),
-        getPortfolioAutopilotSummaryForUser(user.id),
-        getUserMailboxes(user.id),
-      ]);
+        },
+      }),
+      db.outboundEvent.findMany({
+        where: { campaign: { userId: user.id } },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+        select: {
+          id: true,
+          campaignId: true,
+          level: true,
+          scope: true,
+          message: true,
+          createdAt: true,
+        },
+      }),
+      dailySentCountForUser(user.id),
+      dailySentCountsByMailboxForUser(user.id),
+      getPortfolioAutopilotSummaryForUser(user.id),
+      getUserMailboxes(user.id),
+    ]);
+
+    const mailboxSummaries = mailboxes.map((m) => ({
+      id: m.id,
+      fromAddress: m.fromAddress,
+      dailyCap: m.dailyCap,
+      effectiveDailyCap: Math.min(m.dailyCap, user.plan.maxPerMailboxDailyCap),
+      sentToday: sentByMailbox.get(m.id) || 0,
+      isActive: m.isActive,
+    }));
+    const activeMailboxes = mailboxSummaries.filter((m) => m.isActive);
+    const activeMailboxCapacityToday = activeMailboxes.reduce(
+      (sum, m) => sum + m.effectiveDailyCap,
+      0
+    );
+    const allActiveMailboxesFull =
+      activeMailboxes.length > 0 &&
+      activeMailboxes.every((m) => m.sentToday >= m.effectiveDailyCap);
 
     const formattedCampaigns = campaigns.map((camp) => {
       const jobs = camp.jobs || [];
@@ -166,12 +191,12 @@ export async function GET() {
         worker: getWorkerStatus(),
         llm: getConfiguredLlmInfo(),
         llmStats: getLlmStats(),
-        mailboxes: mailboxes.map((m) => ({
-          id: m.id,
-          fromAddress: m.fromAddress,
-          dailyCap: m.dailyCap,
-          isActive: m.isActive,
-        })),
+        mailboxes: mailboxSummaries,
+        maxMailboxes: user.plan.maxMailboxes,
+        maxPerMailboxDailyCap: user.plan.maxPerMailboxDailyCap,
+        activeMailboxCount: activeMailboxes.length,
+        activeMailboxCapacityToday,
+        allActiveMailboxesFull,
         dailySentToday: sentToday,
         dailyCap: getEffectiveDailyCapForUser(
           user.plan.dailySendCap,

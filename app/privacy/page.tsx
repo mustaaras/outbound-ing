@@ -78,7 +78,19 @@ export default function PrivacyPage() {
               >
                 support@outbound.ing
               </a>
+              . For acceptable use, billing, and legal terms, see our{" "}
+              <Link
+                href="/terms"
+                className="text-emerald-600 hover:underline dark:text-emerald-400"
+              >
+                Terms of Service
+              </Link>
               .
+            </p>
+            <p className="mt-3">
+              HttpsLabs LLC<br />
+              30 N Gould St Ste R<br />
+              Sheridan, WY 82801, USA
             </p>
           </section>
         </div>
