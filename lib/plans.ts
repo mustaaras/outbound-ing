@@ -1,11 +1,14 @@
 export type PlanTier = "free" | "starter" | "pro";
 
+export const HIGH_VOLUME_DAILY_CAP_THRESHOLD = 80;
+
 export interface PlanLimits {
   id: PlanTier;
   name: string;
   priceMonthly: number;
   maxMailboxes: number;
-  maxDomains: number;
+  maxPerMailboxDailyCap: number;
+  maxDomains: number | null;
   maxActiveCampaigns: number;
   dailySendCap: number;
   autopilotEnabled: boolean;
@@ -20,7 +23,8 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
     name: "Free",
     priceMonthly: 0,
     maxMailboxes: 1,
-    maxDomains: 5,
+    maxPerMailboxDailyCap: 10,
+    maxDomains: null,
     maxActiveCampaigns: 1,
     dailySendCap: 10,
     autopilotEnabled: false,
@@ -28,8 +32,8 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
     description: "Test the discovery & pitch engine on your top domains.",
     features: [
       "1 sending mailbox (SMTP/IMAP)",
-      "Up to 5 portfolio domains (manual add)",
-      "1 active campaign",
+      "Unlimited portfolio domains (manual / CSV)",
+      "1 active campaign at a time",
       "10 emails sent / day",
       "8-scope buyer discovery + AI pitches",
       "Email verification & draft review",
@@ -39,18 +43,19 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
     id: "starter",
     name: "Starter",
     priceMonthly: 5,
-    maxMailboxes: 3,
-    maxDomains: 500,
+    maxMailboxes: 2,
+    maxPerMailboxDailyCap: 50,
+    maxDomains: null,
     maxActiveCampaigns: 5,
-    dailySendCap: 120,
+    dailySendCap: 100,
     autopilotEnabled: true,
     marketplaceSyncEnabled: true,
     description: "For active investors running steady end-user outreach.",
     features: [
-      "3 sending mailboxes with rotation",
-      "Up to 500 portfolio domains",
-      "5 concurrent campaigns",
-      "120 emails sent / day",
+      "Up to 2 sending mailboxes (max 50/day each)",
+      "Unlimited portfolio domains",
+      "5 active campaigns at a time",
+      "Up to 100 emails sent / day",
       "Afternic & Spaceship SellerHub API sync",
       "24/7 Portfolio Autopilot + IMAP sync",
     ],
@@ -59,18 +64,19 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
     id: "pro",
     name: "Pro",
     priceMonthly: 12,
-    maxMailboxes: 15,
-    maxDomains: 10000,
+    maxMailboxes: 5,
+    maxPerMailboxDailyCap: 120,
+    maxDomains: null,
     maxActiveCampaigns: 25,
-    dailySendCap: 500,
+    dailySendCap: 360,
     autopilotEnabled: true,
     marketplaceSyncEnabled: true,
     description: "High-volume outbound for serious portfolios & brokers.",
     features: [
-      "15 sending mailboxes with rotation",
-      "Up to 10,000 portfolio domains",
-      "25 concurrent campaigns",
-      "500 emails sent / day",
+      "Up to 5 sending mailboxes (max 120/day each)",
+      "Unlimited portfolio domains",
+      "25 active campaigns at a time",
+      "Up to 360 emails sent / day",
       "Afternic & Spaceship SellerHub API sync",
       "24/7 Portfolio Autopilot + priority throughput",
     ],

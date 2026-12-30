@@ -1,14 +1,18 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { db } from "@/lib/db";
-import { getStripe, getTierForPriceId, isStripeConfigured } from "@/lib/stripe";
+import {
+  getStripe,
+  getTierForPriceId,
+  isStripeKeyConfigured,
+} from "@/lib/stripe";
 import { PLANS } from "@/lib/plans";
 import { sendSubscriptionUpgradedEmail } from "@/lib/transactional-email";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
-  if (!isStripeConfigured()) {
+  if (!isStripeKeyConfigured()) {
     return NextResponse.json({ error: "Stripe not configured" }, { status: 503 });
   }
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
@@ -41,6 +45,12 @@ export async function POST(req: Request) {
     switch (event.type) {
       case "checkout.session.completed": {
         const session = event.data.object as Stripe.Checkout.Session;
+        if (
+          session.mode !== "subscription" ||
+          session.payment_status === "unpaid"
+        ) {
+          break;
+        }
         const userId = session.metadata?.userId;
         const tier = session.metadata?.tier || "starter";
         if (userId) {
@@ -81,24 +91,48 @@ export async function POST(req: Request) {
           typeof sub.customer === "string" ? sub.customer : sub.customer?.id;
         if (!customerId) break;
 
-        const priceId = sub.items.data[0]?.price?.id;
+        const isDeleted = event.type === "customer.subscription.deleted";
+        const firstItem = sub.items.data[0];
+        const priceId = firstItem?.price?.id;
         const activeStatuses = new Set(["active", "trialing"]);
-        const isActive = activeStatuses.has(sub.status);
+        const isActive = !isDeleted && activeStatuses.has(sub.status);
         const periodEndUnix =
+          (firstItem as unknown as { current_period_end?: number })
+            ?.current_period_end ??
           (sub as unknown as { current_period_end?: number })
-            .current_period_end ?? null;
+            .current_period_end ??
+          null;
 
-        await db.user.updateMany({
+        const updateData = isDeleted
+          ? {
+              stripeSubscriptionId: null,
+              subscriptionStatus: "canceled",
+              planTier: "free",
+              currentPeriodEnd: null,
+            }
+          : {
+              stripeSubscriptionId: sub.id,
+              subscriptionStatus: sub.status,
+              planTier: isActive ? getTierForPriceId(priceId) : "free",
+              currentPeriodEnd: periodEndUnix
+                ? new Date(periodEndUnix * 1000)
+                : null,
+            };
+
+        const res = await db.user.updateMany({
           where: { stripeCustomerId: customerId },
-          data: {
-            stripeSubscriptionId: sub.id,
-            subscriptionStatus: sub.status,
-            planTier: isActive ? getTierForPriceId(priceId) : "free",
-            currentPeriodEnd: periodEndUnix
-              ? new Date(periodEndUnix * 1000)
-              : null,
-          },
+          data: updateData,
         });
+
+        if (res.count === 0 && sub.metadata?.userId) {
+          await db.user.updateMany({
+            where: { id: sub.metadata.userId },
+            data: {
+              ...updateData,
+              stripeCustomerId: customerId,
+            },
+          });
+        }
         break;
       }
       default:

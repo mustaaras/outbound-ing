@@ -452,7 +452,7 @@ async function syncSingleProvider(
   provider: MarketplaceProvider,
   apiKey: string,
   apiSecret: string,
-  maxDomains: number,
+  maxDomains: number | null,
   priority: PortfolioPriority
 ): Promise<ProviderSyncSummary> {
   const fetched =
@@ -487,9 +487,12 @@ async function syncSingleProvider(
   });
   const existingByName = new Map(existingAll.map((d) => [d.name.toLowerCase(), d]));
 
-  // Only active/paused domains count toward plan quota — sold/delisted free up slots
+  // Only active/paused marketplace-synced domains count toward API sync quota
   let activeUsed = existingAll.filter(
-    (d) => d.status !== "delisted" && d.status !== "sold"
+    (d) =>
+      (d.source === "spaceship" || d.source === "afternic") &&
+      d.status !== "delisted" &&
+      d.status !== "sold"
   ).length;
   let added = 0;
   let updated = 0;
@@ -507,6 +510,8 @@ async function syncSingleProvider(
       if (existing.status === "delisted" || existing.status === "sold") {
         relistItems.push({ item, existing });
       } else {
+        const wasManual =
+          existing.source === "manual" || existing.source === "bulk";
         await db.portfolioDomain.update({
           where: { id: existing.id },
           data: {
@@ -515,10 +520,11 @@ async function syncSingleProvider(
             expiresAt: item.expiresAt ?? existing.expiresAt,
             externalId: item.externalId,
             status: existing.status === "paused" ? "paused" : "active",
-            source: existing.source === "manual" || existing.source === "bulk" ? provider : existing.source,
+            source: wasManual ? provider : existing.source,
             lastSyncedAt: now,
           },
         });
+        if (wasManual) activeUsed++;
         updated++;
       }
     } else {
@@ -535,7 +541,7 @@ async function syncSingleProvider(
     priority
   );
   for (const r of sortedRelists) {
-    if (activeUsed >= maxDomains) {
+    if (maxDomains !== null && activeUsed >= maxDomains) {
       skippedLimit++;
       continue;
     }
@@ -557,7 +563,7 @@ async function syncSingleProvider(
 
   const sortedNew = sortDomainsByPriority(newItems, priority);
   for (const item of sortedNew) {
-    if (activeUsed >= maxDomains) {
+    if (maxDomains !== null && activeUsed >= maxDomains) {
       skippedLimit++;
       continue;
     }

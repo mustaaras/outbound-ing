@@ -3,8 +3,24 @@ import type { PlanTier } from "@/lib/plans";
 
 let stripeInstance: Stripe | null = null;
 
+export function isStripeKeyConfigured(): boolean {
+  return Boolean(
+    process.env.STRIPE_SECRET_KEY &&
+      process.env.STRIPE_SECRET_KEY.trim().length > 0
+  );
+}
+
 export function isStripeConfigured(): boolean {
-  return Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_SECRET_KEY.trim().length > 0);
+  return Boolean(
+    isStripeKeyConfigured() &&
+      process.env.STRIPE_PRICE_STARTER_MONTHLY?.trim() &&
+      process.env.STRIPE_PRICE_PRO_MONTHLY?.trim()
+  );
+}
+
+export function isStripeMissingResourceError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  return (err as { code?: string }).code === "resource_missing";
 }
 
 export function getStripe(): Stripe {

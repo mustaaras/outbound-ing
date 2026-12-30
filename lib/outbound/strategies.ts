@@ -24,7 +24,7 @@ export const PORTFOLIO_PRIORITIES: PortfolioPriorityMeta[] = [
     label: "Highest Price First",
     shortLabel: "Highest price",
     description:
-      "Prioritizes your highest-priced BIN domains so plan slots go to top value names.",
+      "Prioritizes your highest-priced BIN domains first during sync and autopilot.",
   },
   {
     id: "lowest_price",

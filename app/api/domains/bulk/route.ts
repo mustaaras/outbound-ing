@@ -38,21 +38,13 @@ export async function POST(req: Request) {
       existing.map((d) => [d.name.toLowerCase(), d])
     );
 
-    let activeCount = existing.filter(
-      (d) => d.status !== "delisted" && d.status !== "sold"
-    ).length;
     let added = 0;
     let updated = 0;
-    let skippedLimit = 0;
+    const skippedLimit = 0;
 
     for (const row of parsed.domains) {
       const ex = existingByName.get(row.name);
       if (ex) {
-        const wasInactive = ex.status === "delisted" || ex.status === "sold";
-        if (wasInactive && activeCount >= user.plan.maxDomains) {
-          skippedLimit++;
-          continue;
-        }
         await db.portfolioDomain.update({
           where: { id: ex.id },
           data: {
@@ -61,13 +53,8 @@ export async function POST(req: Request) {
             status: "active",
           },
         });
-        if (wasInactive) activeCount++;
         updated++;
       } else {
-        if (activeCount >= user.plan.maxDomains) {
-          skippedLimit++;
-          continue;
-        }
         await db.portfolioDomain.create({
           data: {
             userId: user.id,
@@ -78,7 +65,6 @@ export async function POST(req: Request) {
             status: "active",
           },
         });
-        activeCount++;
         added++;
       }
     }

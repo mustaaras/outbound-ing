@@ -7,10 +7,12 @@ import {
   Loader2,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   Save,
   ShieldCheck,
   Lock,
 } from "lucide-react";
+import { HIGH_VOLUME_DAILY_CAP_THRESHOLD } from "@/lib/plans";
 import { formatCurrency } from "@/lib/utils";
 import {
   OUTREACH_STYLES,
@@ -51,6 +53,7 @@ export default function AutopilotPage() {
   const [enabled, setEnabled] = useState(false);
   const [sendGapMinutes, setSendGapMinutes] = useState(5);
   const [dailySendCap, setDailySendCap] = useState(60);
+  const [acceptHighVolumeRisk, setAcceptHighVolumeRisk] = useState(false);
   const [minFitScore, setMinFitScore] = useState(70);
   const [followUpEnabled, setFollowUpEnabled] = useState(true);
   const [followUpDelayDays, setFollowUpDelayDays] = useState(4);
@@ -122,6 +125,7 @@ export default function AutopilotPage() {
           sendGapSeconds:
             Math.max(3, Math.min(60, Number(sendGapMinutes) || 5)) * 60,
           dailySendCap: Number(dailySendCap),
+          acceptHighVolumeRisk,
           minFitScore: Number(minFitScore),
           followUpEnabled,
           followUpDelayDays: Number(followUpDelayDays),
@@ -142,6 +146,7 @@ export default function AutopilotPage() {
         setNotice({ type: "err", text: data?.error || "Failed to save" });
       } else {
         setNotice({ type: "ok", text: "Autopilot settings saved." });
+        setAcceptHighVolumeRisk(false);
         await load();
       }
     } catch {
@@ -160,6 +165,12 @@ export default function AutopilotPage() {
         : [...prev, id]
     );
   }
+
+  const activeMailboxBasis = Math.max(1, mailboxCount);
+  const safeDailyThreshold =
+    HIGH_VOLUME_DAILY_CAP_THRESHOLD * activeMailboxBasis;
+  const needsHighVolumeRisk = dailySendCap > safeDailyThreshold;
+  const avgPerMailbox = Math.ceil(dailySendCap / activeMailboxBasis);
 
   if (loading) {
     return (
@@ -205,7 +216,7 @@ export default function AutopilotPage() {
       )}
 
       {mailboxCount === 0 && (
-        <div className="rounded-xl border border-zinc-200 bg-white px-4 py-3 text-xs text-zinc-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300">
+        <div className="rounded-xl border border-zinc-200 bg-white px-4 py-3 text-xs text-zinc-600 dark:border-white/10 dark:bg-[#111115] dark:text-zinc-300">
           Autopilot requires at least 1 active sending mailbox.{" "}
           <Link href="/dashboard/mailboxes" className="font-medium text-emerald-500 hover:underline">
             Connect one here →
@@ -228,25 +239,25 @@ export default function AutopilotPage() {
 
       {/* Queue metrics */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/10 dark:bg-white/[0.03]">
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/10 dark:bg-[#111115]">
           <p className="text-xs text-zinc-500">Eligible Active</p>
           <p className="mt-1 text-2xl font-bold text-zinc-900 dark:text-white">
             {summary?.totalAvailable ?? 0}
           </p>
         </div>
-        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/10 dark:bg-white/[0.03]">
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/10 dark:bg-[#111115]">
           <p className="text-xs text-zinc-500">Already Processed</p>
           <p className="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">
             {summary?.processedCount ?? 0}
           </p>
         </div>
-        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/10 dark:bg-white/[0.03]">
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/10 dark:bg-[#111115]">
           <p className="text-xs text-zinc-500">Guard Skipped</p>
           <p className="mt-1 text-2xl font-bold text-amber-600 dark:text-amber-400">
             {summary?.skippedTrademarkCount ?? 0}
           </p>
         </div>
-        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/10 dark:bg-white/[0.03]">
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/10 dark:bg-[#111115]">
           <p className="text-xs text-zinc-500">Remaining Queue</p>
           <p className="mt-1 text-2xl font-bold text-sky-600 dark:text-sky-400">
             {summary?.remainingCount ?? 0}
@@ -278,7 +289,7 @@ export default function AutopilotPage() {
 
       <form
         onSubmit={handleSave}
-        className="space-y-6 rounded-2xl border border-zinc-200 bg-white p-4 sm:p-6 dark:border-white/10 dark:bg-white/[0.03]"
+        className="space-y-6 rounded-2xl border border-zinc-200 bg-white p-4 sm:p-6 dark:border-white/10 dark:bg-[#111115]"
       >
         <div className="flex items-center justify-between gap-4 border-b border-zinc-200 pb-4 dark:border-white/10">
           <div>
@@ -331,7 +342,13 @@ export default function AutopilotPage() {
               min={1}
               max={planDailyCap}
               value={dailySendCap}
-              onChange={(e) => setDailySendCap(Number(e.target.value))}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setDailySendCap(v);
+                if (v <= safeDailyThreshold) {
+                  setAcceptHighVolumeRisk(false);
+                }
+              }}
               className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
             />
           </div>
@@ -490,10 +507,50 @@ export default function AutopilotPage() {
           />
         </div>
 
+        {needsHighVolumeRisk && (
+          <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <p>
+                <strong>High-volume risk warning:</strong> With{" "}
+                {activeMailboxBasis} active{" "}
+                {activeMailboxBasis === 1 ? "mailbox" : "mailboxes"},{" "}
+                {dailySendCap} emails/day averages ~{avgPerMailbox}/day per
+                mailbox (above the recommended{" "}
+                {HIGH_VOLUME_DAILY_CAP_THRESHOLD}/day per mailbox). This
+                increases the risk of spam/junk placement, provider rate limits,
+                temporary or permanent mailbox suspension, and domain reputation
+                damage.
+              </p>
+            </div>
+            <label className="flex cursor-pointer items-start gap-2 font-medium">
+              <input
+                type="checkbox"
+                checked={acceptHighVolumeRisk}
+                onChange={(e) => setAcceptHighVolumeRisk(e.target.checked)}
+                className="mt-0.5 accent-amber-500"
+              />
+              <span>
+                I understand the risks of sending over{" "}
+                {HIGH_VOLUME_DAILY_CAP_THRESHOLD} emails/day per mailbox and
+                accept the{" "}
+                <Link
+                  href="/terms"
+                  target="_blank"
+                  className="underline hover:text-amber-700 dark:hover:text-amber-100"
+                >
+                  Terms of Service
+                </Link>
+                .
+              </span>
+            </label>
+          </div>
+        )}
+
         <div className="flex justify-end">
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || (needsHighVolumeRisk && !acceptHighVolumeRisk)}
             className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-60 sm:w-auto"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}

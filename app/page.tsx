@@ -3,8 +3,10 @@ import {
   ArrowRight,
   Bot,
   Check,
+  Clock,
   Globe,
   Inbox,
+  Layers,
   LayoutDashboard,
   Lock,
   MailCheck,
@@ -16,7 +18,9 @@ import {
 import { auth } from "@/auth";
 import { BrandLogo } from "@/components/brand-logo";
 import { DynamicBackground } from "@/components/dynamic-background";
+import { FaqAccordion } from "@/components/faq-accordion";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { FEATURED_FAQ_ITEMS, TOTAL_FAQ_COUNT } from "@/lib/faq";
 import { PLANS } from "@/lib/plans";
 
 export const dynamic = "force-dynamic";
@@ -88,6 +92,9 @@ export default async function LandingPage() {
             </a>
             <a href="#pricing" className="hover:text-zinc-900 dark:hover:text-white">
               Pricing
+            </a>
+            <a href="#faq" className="hover:text-zinc-900 dark:hover:text-white">
+              FAQ
             </a>
           </nav>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
@@ -234,6 +241,52 @@ export default async function LandingPage() {
             ))}
           </div>
         </div>
+
+        <div className="mt-4 grid gap-3.5 sm:mt-6 sm:gap-4 md:grid-cols-3">
+          <div className="rounded-2xl border border-zinc-200 bg-white/92 p-4 shadow-xs backdrop-blur-lg sm:p-5 dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
+            <div className="mb-3 inline-flex rounded-lg bg-emerald-500/10 p-2 text-emerald-600 dark:text-emerald-400">
+              <Clock className="h-4 w-4" />
+            </div>
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
+              Human-like Send Pacing
+            </h3>
+            <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+              Outgoing emails wait at least 3 minutes plus 15–60s of randomized
+              jitter between sends per mailbox — never bulk-blasted — to protect
+              each mailbox and domain reputation from rate limits and spam
+              triggers.
+            </p>
+          </div>
+          <div className="rounded-2xl border border-zinc-200 bg-white/92 p-4 shadow-xs backdrop-blur-lg sm:p-5 dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
+            <div className="mb-3 inline-flex rounded-lg bg-sky-500/10 p-2 text-sky-600 dark:text-sky-400">
+              <Layers className="h-4 w-4" />
+            </div>
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
+              Active Campaigns at Once
+            </h3>
+            <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+              Each campaign targets one domain. Running multiple active
+              campaigns discovers buyers, verifies emails, and prepares AI
+              drafts in parallel while outgoing sends share your paced queue.
+            </p>
+          </div>
+          <div className="rounded-2xl border border-zinc-200 bg-white/92 p-4 shadow-xs backdrop-blur-lg sm:p-5 dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
+            <div className="mb-3 inline-flex rounded-lg bg-amber-500/10 p-2 text-amber-600 dark:text-amber-400">
+              <MailCheck className="h-4 w-4" />
+            </div>
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
+              Mailboxes &amp; Daily Caps
+            </h3>
+            <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+              Every mailbox enforces its own daily cap alongside your plan limit.
+              Starter supports up to 2 mailboxes (max 50/day each, 100/day
+              total). Pro supports up to 5 mailboxes (max 120/day each, 360/day
+              total) with risk confirmation required above 80/day per mailbox.
+              Inbox vs. spam placement also depends on your mailbox/domain
+              history and SPF/DKIM/DMARC setup.
+            </p>
+          </div>
+        </div>
       </section>
 
       {/* Integrations */}
@@ -346,12 +399,46 @@ export default async function LandingPage() {
         </div>
       </section>
 
+      {/* FAQ */}
+      <section
+        id="faq"
+        className="relative z-10 mx-auto max-w-4xl px-4 py-14 sm:px-6 sm:py-20"
+      >
+        <div className="mb-8 text-center sm:mb-10">
+          <h2 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl dark:text-white">
+            Frequently asked questions
+          </h2>
+          <p className="mt-3 text-sm text-zinc-600 sm:text-base dark:text-zinc-300">
+            Clear answers on pacing, deliverability, mailbox caps, and how
+            campaigns run.
+          </p>
+        </div>
+        <FaqAccordion
+          items={FEATURED_FAQ_ITEMS}
+          defaultOpenId={FEATURED_FAQ_ITEMS[0]?.id}
+        />
+        <div className="mt-6 text-center">
+          <Link
+            href="/faq"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+          >
+            Read full FAQ (all {TOTAL_FAQ_COUNT} questions)
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      </section>
+
       {/* Footer */}
       <footer className="relative z-10 border-t border-zinc-200 py-10 dark:border-white/10">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-xs text-zinc-500 sm:flex-row sm:px-6">
-          <BrandLogo size="sm" />
+          <Link href="/">
+            <BrandLogo size="sm" />
+          </Link>
           <p>© {new Date().getFullYear()} outbound.ing — Autonomous Domain Outbound</p>
           <div className="flex items-center gap-5">
+            <Link href="/faq" className="hover:text-zinc-900 dark:hover:text-zinc-300">
+              FAQ
+            </Link>
             <Link href="/terms" className="hover:text-zinc-900 dark:hover:text-zinc-300">
               Terms
             </Link>

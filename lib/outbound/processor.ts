@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { getEffectivePlan } from "@/lib/plans";
+import { getEffectivePlan, HIGH_VOLUME_DAILY_CAP_THRESHOLD } from "@/lib/plans";
 import { analyzeDomain } from "@/lib/outbound/analyzer";
 import { ALL_CAMPAIGN_SCOPES, runDiscoveryScouts } from "@/lib/outbound/scouts";
 import { checkDomainOutboundSafety } from "@/lib/outbound/trademark";
@@ -72,8 +72,8 @@ const globalForProcessor = globalThis as unknown as {
   __outboundingTickActive?: boolean;
 };
 
-const lastSentByUser = new Map<string, Date>();
-const nextSendAllowedByUser = new Map<string, Date>();
+const lastSentByMailbox = new Map<string, Date>();
+const nextSendAllowedByMailbox = new Map<string, Date>();
 const mailboxRotateByUser = new Map<string, number>();
 
 async function mapWithConcurrency<T, R>(
@@ -157,60 +157,6 @@ export async function dailySentCountForUser(
   });
 }
 
-async function getLastSentAtForUser(userId: string): Promise<Date | null> {
-  const last = await db.outboundJob.findFirst({
-    where: {
-      status: { in: ["sent", "followed_up", "replied"] },
-      sentAt: { not: null },
-      campaign: { userId },
-    },
-    orderBy: { sentAt: "desc" },
-    select: { sentAt: true },
-  });
-  const dbLast = last?.sentAt ?? null;
-  const cached = lastSentByUser.get(userId) ?? null;
-  if (dbLast && (!cached || dbLast > cached)) {
-    lastSentByUser.set(userId, dbLast);
-    return dbLast;
-  }
-  return cached ?? dbLast;
-}
-
-async function getSendGapStatusForUser(
-  userId: string,
-  now: Date,
-  sendGapSeconds: number
-): Promise<{ blocked: boolean; reason: string | null; retryAfterMs?: number }> {
-  const memNext = nextSendAllowedByUser.get(userId);
-  if (memNext && now < memNext) {
-    const retryAfterMs = Math.max(
-      2000,
-      Math.min(30000, memNext.getTime() - now.getTime())
-    );
-    return {
-      blocked: true,
-      reason: `Next send allowed after ${memNext.toISOString()}.`,
-      retryAfterMs,
-    };
-  }
-  const lastSent = await getLastSentAtForUser(userId);
-  if (lastSent) {
-    const nextAllowed = new Date(lastSent.getTime() + sendGapSeconds * 1000);
-    if (now < nextAllowed) {
-      const retryAfterMs = Math.max(
-        2000,
-        Math.min(30000, nextAllowed.getTime() - now.getTime())
-      );
-      return {
-        blocked: true,
-        reason: `Next send allowed after ${nextAllowed.toISOString()}.`,
-        retryAfterMs,
-      };
-    }
-  }
-  return { blocked: false, reason: null };
-}
-
 export function getEffectiveSendGapSeconds(
   autopilot?: { enabled?: boolean; sendGapSeconds?: number } | null
 ): number {
@@ -238,50 +184,127 @@ export function getEffectiveDailyCapForUser(
   return planDailyCap;
 }
 
+function getMailboxNextAllowedAt(
+  mailboxId: string,
+  sendGapSeconds: number,
+  dbLastSent: Date | undefined
+): Date | null {
+  const cachedLast = lastSentByMailbox.get(mailboxId);
+  let latestSent: Date | null = null;
+  if (dbLastSent && (!cachedLast || dbLastSent > cachedLast)) {
+    lastSentByMailbox.set(mailboxId, dbLastSent);
+    latestSent = dbLastSent;
+  } else if (cachedLast) {
+    latestSent = cachedLast;
+  }
+
+  const memNext = nextSendAllowedByMailbox.get(mailboxId) ?? null;
+  const computedNext = latestSent
+    ? new Date(latestSent.getTime() + sendGapSeconds * 1000)
+    : null;
+
+  if (memNext && computedNext) {
+    return memNext > computedNext ? memNext : computedNext;
+  }
+  return memNext ?? computedNext;
+}
+
 async function pickAvailableMailboxForUser(
   userId: string,
   now: Date,
-  userDailyCap: number
-): Promise<DecryptedMailbox | null> {
+  userDailyCap: number,
+  sendGapSeconds: number,
+  maxPerMailboxDailyCap: number
+): Promise<{
+  mailbox: DecryptedMailbox | null;
+  rateLimitedReason: string | null;
+  sentById: Map<string, number>;
+  lastSentById: Map<string, Date>;
+}> {
+  const sentById = new Map<string, number>();
+  const lastSentById = new Map<string, Date>();
+
   const sentToday = await dailySentCountForUser(userId, now);
-  if (sentToday >= userDailyCap) return null;
+  if (sentToday >= userDailyCap) {
+    return { mailbox: null, rateLimitedReason: null, sentById, lastSentById };
+  }
 
   const mailboxes = await getDecryptedUserMailboxes(userId, {
     onlyActive: true,
   });
-  if (mailboxes.length === 0) return null;
+  if (mailboxes.length === 0) {
+    return { mailbox: null, rateLimitedReason: null, sentById, lastSentById };
+  }
 
+  const mailboxIds = mailboxes.map((m) => m.id);
   const startOfDay = new Date(now);
   startOfDay.setHours(0, 0, 0, 0);
 
-  const counts = await db.outboundJob.groupBy({
-    by: ["senderMailboxId"],
-    where: {
-      sentAt: { gte: startOfDay },
-      campaign: { userId },
-      senderMailboxId: { not: null },
-    },
-    _count: { id: true },
-  });
+  const [counts, lastSentRows] = await Promise.all([
+    db.outboundJob.groupBy({
+      by: ["senderMailboxId"],
+      where: {
+        sentAt: { gte: startOfDay },
+        campaign: { userId },
+        senderMailboxId: { in: mailboxIds },
+      },
+      _count: { id: true },
+    }),
+    db.outboundJob.groupBy({
+      by: ["senderMailboxId"],
+      where: {
+        status: { in: ["sent", "followed_up", "replied"] },
+        sentAt: { not: null },
+        senderMailboxId: { in: mailboxIds },
+      },
+      _max: { sentAt: true },
+    }),
+  ]);
 
-  const sentById = new Map<string, number>();
   for (const row of counts) {
     if (row.senderMailboxId) {
       sentById.set(row.senderMailboxId, row._count.id);
     }
   }
+  for (const row of lastSentRows) {
+    if (row.senderMailboxId && row._max.sentAt) {
+      lastSentById.set(row.senderMailboxId, row._max.sentAt);
+    }
+  }
 
+  let earliestNextAllowed: Date | null = null;
   const startIdx = mailboxRotateByUser.get(userId) || 0;
   for (let i = 0; i < mailboxes.length; i++) {
     const idx = (startIdx + i) % mailboxes.length;
     const mb = mailboxes[idx];
     const used = sentById.get(mb.id) || 0;
-    if (used < mb.dailyCap) {
-      mailboxRotateByUser.set(userId, (idx + 1) % mailboxes.length);
-      return mb;
+    const effectiveMbCap = Math.min(mb.dailyCap, maxPerMailboxDailyCap);
+    if (used >= effectiveMbCap) continue;
+
+    const nextAllowed = getMailboxNextAllowedAt(
+      mb.id,
+      sendGapSeconds,
+      lastSentById.get(mb.id)
+    );
+    if (nextAllowed && now < nextAllowed) {
+      if (!earliestNextAllowed || nextAllowed < earliestNextAllowed) {
+        earliestNextAllowed = nextAllowed;
+      }
+      continue;
     }
+
+    mailboxRotateByUser.set(userId, (idx + 1) % mailboxes.length);
+    return { mailbox: mb, rateLimitedReason: null, sentById, lastSentById };
   }
-  return null;
+
+  return {
+    mailbox: null,
+    rateLimitedReason: earliestNextAllowed
+      ? `Next send allowed after ${earliestNextAllowed.toISOString()}.`
+      : null,
+    sentById,
+    lastSentById,
+  };
 }
 
 export interface AutopilotConfigData {
@@ -313,7 +336,7 @@ export function getDefaultAutopilotConfig(): AutopilotConfigData {
   return {
     enabled: false,
     sendGapSeconds: 300,
-    dailySendCap: 120,
+    dailySendCap: HIGH_VOLUME_DAILY_CAP_THRESHOLD,
     minFitScore: 70,
     followUpEnabled: true,
     followUpDelayDays: 4,
@@ -840,22 +863,24 @@ async function executeSendPhase(batchSize: number): Promise<OutboundAction[]> {
     );
 
     const now = new Date();
-    const gap = await getSendGapStatusForUser(userId, now, sendGapSeconds);
-    if (gap.blocked) {
-      actions.push({
-        action: "rate_limited",
-        userId,
-        reason: gap.reason || undefined,
-      });
-      continue;
-    }
-
-    const mailbox = await pickAvailableMailboxForUser(
+    const picked = await pickAvailableMailboxForUser(
       userId,
       now,
-      effectiveDailyCap
+      effectiveDailyCap,
+      sendGapSeconds,
+      plan.maxPerMailboxDailyCap
     );
-    if (!mailbox) continue;
+    if (!picked.mailbox) {
+      if (picked.rateLimitedReason) {
+        actions.push({
+          action: "rate_limited",
+          userId,
+          reason: picked.rateLimitedReason,
+        });
+      }
+      continue;
+    }
+    const mailbox = picked.mailbox;
 
     // Pick 1 ready job for this user per tick (initial first, then follow-up)
     const initialJob = await db.outboundJob.findFirst({
@@ -1056,11 +1081,23 @@ async function executeSendPhase(batchSize: number): Promise<OutboundAction[]> {
     }
 
     // For follow-ups, try to reuse the exact mailbox that sent the original pitch
+    // if it is still under its daily cap and past its per-mailbox send gap
     let sendMailbox = mailbox;
     if (isFollowUp && job.senderMailboxId) {
       const userMbs = await getDecryptedUserMailboxes(userId, { onlyActive: true });
       const orig = userMbs.find((m) => m.id === job.senderMailboxId);
-      if (orig) sendMailbox = orig;
+      if (orig) {
+        const origUsed = picked.sentById.get(orig.id) || 0;
+        const origCap = Math.min(orig.dailyCap, plan.maxPerMailboxDailyCap);
+        const origNextAllowed = getMailboxNextAllowedAt(
+          orig.id,
+          sendGapSeconds,
+          picked.lastSentById.get(orig.id)
+        );
+        if (origUsed < origCap && (!origNextAllowed || now >= origNextAllowed)) {
+          sendMailbox = orig;
+        }
+      }
     }
 
     try {
@@ -1099,10 +1136,10 @@ async function executeSendPhase(batchSize: number): Promise<OutboundAction[]> {
       );
 
       const sentAt = new Date();
-      lastSentByUser.set(userId, sentAt);
+      lastSentByMailbox.set(sendMailbox.id, sentAt);
       const jitterMs = 15_000 + Math.floor(Math.random() * 45_000);
-      nextSendAllowedByUser.set(
-        userId,
+      nextSendAllowedByMailbox.set(
+        sendMailbox.id,
         new Date(sentAt.getTime() + sendGapSeconds * 1000 + jitterMs)
       );
 

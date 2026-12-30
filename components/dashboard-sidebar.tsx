@@ -76,7 +76,7 @@ export function DashboardSidebar({
   const content = (
     <div className="flex h-full flex-col bg-white pb-[env(safe-area-inset-bottom)] dark:bg-[#0f0f13]">
       <div className="flex h-16 shrink-0 items-center justify-between border-b border-zinc-200 px-5 dark:border-white/10">
-        <Link href="/dashboard" onClick={() => setOpen(false)}>
+        <Link href="/" onClick={() => setOpen(false)}>
           <BrandLogo size="sm" />
         </Link>
         <button
@@ -176,7 +176,7 @@ export function DashboardSidebar({
     <>
       {/* Mobile top bar */}
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-zinc-200 bg-white/95 px-3 backdrop-blur lg:hidden dark:border-white/10 dark:bg-[#0f0f13]/95">
-        <Link href="/dashboard" className="px-1">
+        <Link href="/" className="px-1">
           <BrandLogo size="sm" />
         </Link>
         <div className="flex items-center gap-1">

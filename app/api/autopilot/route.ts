@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getAuthedUser } from "@/lib/auth-helper";
+import { HIGH_VOLUME_DAILY_CAP_THRESHOLD } from "@/lib/plans";
 import { ALL_CAMPAIGN_SCOPES } from "@/lib/outbound/scouts";
 import {
   normalizeOutreachStyle,
@@ -60,10 +61,27 @@ export async function PUT(req: Request) {
         Number(body?.sendGapSeconds) || DEFAULT_SEND_GAP_SECONDS
       )
     );
+    const activeMailboxes = Math.max(
+      1,
+      await db.outboundMailbox.count({
+        where: { userId: user.id, isActive: true },
+      })
+    );
     const dailySendCap = Math.max(
       1,
       Math.min(user.plan.dailySendCap, Number(body?.dailySendCap) || user.plan.dailySendCap)
     );
+    if (
+      dailySendCap > HIGH_VOLUME_DAILY_CAP_THRESHOLD * activeMailboxes &&
+      body?.acceptHighVolumeRisk !== true
+    ) {
+      return NextResponse.json(
+        {
+          error: `You must accept the high-volume sending risk terms when setting a daily cap above ${HIGH_VOLUME_DAILY_CAP_THRESHOLD}/day per connected mailbox.`,
+        },
+        { status: 400 }
+      );
+    }
     const minFitScore = Math.max(
       0,
       Math.min(95, Number(body?.minFitScore) || 70)

@@ -100,19 +100,6 @@ export async function POST(req: Request) {
   const existing = await db.portfolioDomain.findUnique({
     where: { userId_name: { userId: user.id, name } },
   });
-  if (!existing) {
-    const count = await db.portfolioDomain.count({
-      where: { userId: user.id, status: { notIn: ["delisted", "sold"] } },
-    });
-    if (count >= user.plan.maxDomains) {
-      return NextResponse.json(
-        {
-          error: `Your ${user.plan.name} plan allows up to ${user.plan.maxDomains} domains. Upgrade to add more.`,
-        },
-        { status: 403 }
-      );
-    }
-  }
 
   const askingPrice =
     body?.askingPrice !== undefined &&

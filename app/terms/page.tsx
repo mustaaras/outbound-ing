@@ -53,12 +53,26 @@ export default function TermsPage() {
               3. Plans, Limits & Billing
             </h2>
             <p className="mt-2">
-              Free accounts are limited to 5 manual domains and 10 emails/day. Paid plans (Starter and Pro) bill monthly via Stripe and can be cancelled anytime through the Billing Portal. We reserve the right to suspend accounts that engage in abusive sending, phishing, or trademark extortion.
+              Free accounts include unlimited manual portfolio domains and are limited to 10 emails/day (1 active campaign, 1 mailbox). Paid plans (Starter and Pro) bill monthly via Stripe and can be cancelled anytime through the Billing Portal. We reserve the right to suspend accounts that engage in abusive sending, phishing, or trademark extortion.
             </p>
           </section>
           <section>
             <h2 className="text-base font-semibold text-zinc-900 dark:text-white">
-              4. Disclaimer
+              4. Send Pacing, Mailboxes &amp; Email Deliverability
+            </h2>
+            <p className="mt-2">
+              To help protect your connected mailbox and sending domain, outbound.ing intentionally spaces out outgoing emails per mailbox with a mandatory minimum delay between sends (at least 3 minutes, plus 15&ndash;60 seconds of randomized jitter) rather than sending in rapid bursts. This human-like pacing is designed to lower the risk of email provider rate limits, temporary account restrictions, and automated bulk-sending spam triggers.
+            </p>
+            <p className="mt-3">
+              Each campaign targets one domain. Running multiple active campaigns at once allows discovery, email verification, and AI draft generation to run in parallel, while outgoing sends are paced per mailbox and governed by both your plan&apos;s daily cap and each connected mailbox&apos;s individual daily cap: Free (1 mailbox, up to 10/day), Starter (up to 2 mailboxes, max 50/day each, up to 100/day total), and Pro (up to 5 mailboxes, max 120/day each, up to 360/day total). Higher totals are designed to be distributed across multiple connected mailboxes; if you connect only one mailbox, actual daily output is limited by that mailbox&apos;s cap and your email provider&apos;s sending limits.
+            </p>
+            <p className="mt-3">
+              We cannot guarantee whether any sent email will land in the recipient&apos;s inbox or be routed to spam/junk folders (or blocked by the recipient&apos;s mail server). Deliverability and inbox placement depend largely on factors outside outbound.ing&apos;s control, including your mailbox and domain&apos;s past sending history and reputation (account age, prior bounce rates, spam complaints, warm-up state, and any prior blocklist history), your DNS authentication setup (SPF, DKIM, and DMARC), your email provider&apos;s sending policies, your message content, and each recipient&apos;s individual spam filters.
+            </p>
+          </section>
+          <section>
+            <h2 className="text-base font-semibold text-zinc-900 dark:text-white">
+              5. Disclaimer
             </h2>
             <p className="mt-2">
               outbound.ing is provided &ldquo;as is&rdquo; without warranties of guaranteed domain sales, email deliverability rates, or uninterrupted third-party API availability.
@@ -66,7 +80,7 @@ export default function TermsPage() {
           </section>
           <section>
             <h2 className="text-base font-semibold text-zinc-900 dark:text-white">
-              5. Contact
+              6. Contact
             </h2>
             <p className="mt-2">
               Questions about these terms? Email{" "}

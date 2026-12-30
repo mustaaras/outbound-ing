@@ -33,6 +33,12 @@ export async function GET() {
       subscriptionStatus: user.subscriptionStatus,
       currentPeriodEnd: user.currentPeriodEnd,
       hasStripeCustomer: Boolean(user.stripeCustomerId),
+      hasActiveSubscription: Boolean(
+        user.stripeSubscriptionId &&
+          ["active", "trialing", "past_due"].includes(
+            (user.subscriptionStatus || "").toLowerCase()
+          )
+      ),
     },
     usage: {
       domains: domainCount,

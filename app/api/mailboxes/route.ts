@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getAuthedUser } from "@/lib/auth-helper";
 import { encryptSecret } from "@/lib/crypto";
+import { HIGH_VOLUME_DAILY_CAP_THRESHOLD } from "@/lib/plans";
 import {
   getUserMailboxes,
   invalidateMailboxTransporter,
@@ -93,8 +94,24 @@ export async function POST(req: Request) {
     const label = String(body?.label || fromAddress).trim();
     const dailyCap = Math.max(
       1,
-      Math.min(user.plan.dailySendCap, Number(body?.dailyCap) || 40)
+      Math.min(
+        user.plan.maxPerMailboxDailyCap,
+        Number(body?.dailyCap) || Math.min(40, user.plan.maxPerMailboxDailyCap)
+      )
     );
+
+    if (
+      dailyCap > HIGH_VOLUME_DAILY_CAP_THRESHOLD &&
+      body?.acceptHighVolumeRisk !== true
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "You must accept the high-volume sending risk terms before setting a daily cap above 80 emails/day.",
+        },
+        { status: 400 }
+      );
+    }
 
     if (!fromAddress || !fromAddress.includes("@")) {
       return NextResponse.json(
@@ -213,10 +230,26 @@ export async function PATCH(req: Request) {
     if (typeof body.imapEnabled === "boolean")
       data.imapEnabled = body.imapEnabled;
     if (body.dailyCap !== undefined) {
-      data.dailyCap = Math.max(
+      const nextDailyCap = Math.max(
         1,
-        Math.min(user.plan.dailySendCap, Number(body.dailyCap) || 40)
+        Math.min(
+          user.plan.maxPerMailboxDailyCap,
+          Number(body.dailyCap) || Math.min(40, user.plan.maxPerMailboxDailyCap)
+        )
       );
+      if (
+        nextDailyCap > HIGH_VOLUME_DAILY_CAP_THRESHOLD &&
+        body?.acceptHighVolumeRisk !== true
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "You must accept the high-volume sending risk terms before setting a daily cap above 80 emails/day.",
+          },
+          { status: 400 }
+        );
+      }
+      data.dailyCap = nextDailyCap;
     }
     if (typeof body.isActive === "boolean") {
       data.isActive = body.isActive;

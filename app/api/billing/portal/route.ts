@@ -1,14 +1,21 @@
 import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
 import { getAuthedUser } from "@/lib/auth-helper";
-import { getStripe, isStripeConfigured } from "@/lib/stripe";
+import {
+  getStripe,
+  isStripeKeyConfigured,
+  isStripeMissingResourceError,
+} from "@/lib/stripe";
 
 export async function POST() {
+  let authedUserId: string | null = null;
   try {
     const user = await getAuthedUser();
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    if (!isStripeConfigured()) {
+    authedUserId = user.id;
+    if (!isStripeKeyConfigured()) {
       return NextResponse.json(
         { error: "Stripe is not configured." },
         { status: 503 }
@@ -35,6 +42,24 @@ export async function POST() {
 
     return NextResponse.json({ url: portal.url });
   } catch (err: unknown) {
+    if (authedUserId && isStripeMissingResourceError(err)) {
+      await db.user.update({
+        where: { id: authedUserId },
+        data: {
+          stripeCustomerId: null,
+          stripeSubscriptionId: null,
+          subscriptionStatus: null,
+          currentPeriodEnd: null,
+        },
+      });
+      return NextResponse.json(
+        {
+          error:
+            "Your previous billing profile is no longer valid in this Stripe environment. Please select a plan below to start a new subscription.",
+        },
+        { status: 400 }
+      );
+    }
     console.error("[Stripe Portal] Error:", err);
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Portal failed" },

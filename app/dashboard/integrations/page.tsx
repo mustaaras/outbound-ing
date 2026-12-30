@@ -35,7 +35,6 @@ export default function IntegrationsPage() {
   const [notice, setNotice] = useState<{
     type: "ok" | "err";
     text: string;
-    skippedLimit?: number;
   } | null>(null);
 
   const [ssKey, setSsKey] = useState("");
@@ -141,8 +140,7 @@ export default function IntegrationsPage() {
       } else {
         setNotice({
           type: "ok",
-          text: `${provider === "spaceship" ? "Spaceship" : "Afternic"} synced (${r.totalRemote} live): +${r.added} added, ${r.updated} updated, ${r.delisted} delisted${r.skippedLimit ? ` — ${r.skippedLimit} skipped by your plan limit.` : "."}`,
-          skippedLimit: r.skippedLimit || 0,
+          text: `${provider === "spaceship" ? "Spaceship" : "Afternic"} synced (${r.totalRemote} live): +${r.added} added, ${r.updated} updated, ${r.delisted} delisted.`,
         });
         await load();
       }
@@ -170,7 +168,7 @@ export default function IntegrationsPage() {
         </p>
       </div>
 
-      <div className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-xs text-zinc-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-400">
+      <div className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-xs text-zinc-500 dark:border-white/10 dark:bg-[#111115] dark:text-zinc-400">
         <Lock className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
         Read-only portfolio sync. All API keys and secrets are encrypted at rest using AES-256-GCM and never exposed to the browser.
       </div>
@@ -184,7 +182,7 @@ export default function IntegrationsPage() {
                 Afternic & Spaceship API sync is available on Starter ($5/mo) & Pro ($12/mo) plans
               </p>
               <p className="text-xs text-amber-800/80 dark:text-amber-200/75">
-                On the Free plan you can add up to 5 domains manually under Portfolio. Upgrade to unlock live marketplace sync and Autopilot.
+                On the Free plan you can add unlimited domains manually under Portfolio. Upgrade to unlock live marketplace sync and Autopilot.
               </p>
             </div>
           </div>
@@ -197,13 +195,13 @@ export default function IntegrationsPage() {
         </div>
       )}
 
-      <div className="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between dark:border-white/10 dark:bg-white/[0.03]">
+      <div className="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between dark:border-white/10 dark:bg-[#111115]">
         <div>
           <p className="font-medium text-zinc-900 dark:text-white">
             API Sync Priority Order
           </p>
           <p className="mt-0.5 text-zinc-500 dark:text-zinc-400">
-            {getPortfolioPriorityMeta(syncPriority).description} Sold & delisted domains automatically free up plan slots.
+            {getPortfolioPriorityMeta(syncPriority).description} Sold &amp; delisted domains are automatically marked and their campaigns paused.
           </p>
         </div>
         <select
@@ -231,20 +229,12 @@ export default function IntegrationsPage() {
             {notice.type === "ok" ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <AlertCircle className="h-4 w-4 shrink-0" />}
             <span>{notice.text}</span>
           </div>
-          {notice.skippedLimit && notice.skippedLimit > 0 ? (
-            <Link
-              href="/dashboard/billing"
-              className="shrink-0 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
-            >
-              Upgrade to Pro ($12/mo · 10k)
-            </Link>
-          ) : null}
         </div>
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Spaceship SellerHub */}
-        <div className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-6 dark:border-white/10 dark:bg-white/[0.03]">
+        <div className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-6 dark:border-white/10 dark:bg-[#111115]">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">
@@ -323,7 +313,7 @@ export default function IntegrationsPage() {
         </div>
 
         {/* Afternic */}
-        <div className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-6 dark:border-white/10 dark:bg-white/[0.03]">
+        <div className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-6 dark:border-white/10 dark:bg-[#111115]">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">
