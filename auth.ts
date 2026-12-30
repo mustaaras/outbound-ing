@@ -50,7 +50,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async signIn({ user, account }) {
       if (account?.provider === "google" && user.email) {
         const email = user.email.trim().toLowerCase();
-        const existing = await db.user.findUnique({ where: { email } });
+        const existing = await db.user.findUnique({
+          where: { email },
+          select: { id: true },
+        });
         if (!existing) {
           const created = await db.user.create({
             data: {
@@ -58,14 +61,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               name: user.name || email.split("@")[0],
               senderName: user.name || email.split("@")[0],
             },
+            select: { id: true, name: true },
           });
           user.id = created.id;
-          const { sendWelcomeEmail } = await import(
-            "@/lib/transactional-email"
-          );
-          void sendWelcomeEmail({ to: email, name: created.name }).catch((err) =>
-            console.error("[Brevo] Welcome email failed:", err)
-          );
+          try {
+            const { sendWelcomeEmail } = await import(
+              "@/lib/transactional-email"
+            );
+            void sendWelcomeEmail({ to: email, name: created.name }).catch(
+              (err) => console.error("[Brevo] Welcome email failed:", err)
+            );
+          } catch (err) {
+            console.error("[Brevo] Welcome email failed:", err);
+          }
         } else {
           user.id = existing.id;
         }
