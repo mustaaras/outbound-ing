@@ -19,14 +19,14 @@ export const SITE_DESCRIPTION =
   "Autonomous domain outbound software operated by HttpsLabs LLC. Import or sync domains from Afternic and Spaceship SellerHub, discover real end-user buyers across 8 live sources, verify emails, and send paced 1-to-1 outreach from your own mailbox with 0% sales commission.";
 
 export const DISCOVERY_SCOPES = [
-  "Taken TLDs",
-  "Certificate Transparency logs (crt.sh)",
-  "GitHub repositories & organizations",
-  "Hacker News launches",
-  "App Store developers",
-  "Software directories",
-  "Local businesses (OpenStreetMap)",
-  "Web keyword search",
+  "Exact TLD & Domain Variants",
+  "SSL & Live Web Scans",
+  "Developer & Package Registries",
+  "Startup Launches & Funded Cohorts",
+  "App Store & Podcast Directories",
+  "Software & Extension Marketplaces",
+  "Local Businesses & Funding Filings",
+  "Web Search & Corporate Registries",
 ];
 
 export const PIPELINE_STEPS = [
@@ -38,7 +38,7 @@ export const PIPELINE_STEPS = [
   {
     name: "8-Scope Discovery",
     detail:
-      "Scans taken TLDs, crt.sh certificates, GitHub, Hacker News, App Store, directories, local businesses, and web search.",
+      "Scans 20+ live sources across 8 discovery scopes: exact TLD and domain variants, SSL and live web scans, developer and package registries, startup launches and funded cohorts, app store and podcast directories, software and extension marketplaces, local businesses and funding filings, and web search and corporate registries.",
   },
   {
     name: "Verify Emails",

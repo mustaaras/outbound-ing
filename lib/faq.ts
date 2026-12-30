@@ -24,7 +24,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         question: "How does outbound.ing find buyers and verify their emails?",
         featured: true,
         answer: [
-          "For every domain you launch, the engine scans up to 8 live discovery scopes: taken TLDs, Certificate Transparency logs (crt.sh), GitHub repositories & orgs, Hacker News launches, App Store developers, software directories, local businesses (OpenStreetMap), and web keyword search.",
+          "For every domain you launch, the engine scans 20+ live data sources across 8 discovery scopes: exact TLD and domain variants, SSL and live web scans, developer and package registries, startup launches and funded cohorts, app store and podcast directories, software and extension marketplaces, local businesses and funding filings, and web search and corporate registries.",
           "Each discovered contact goes through syntax, disposable-domain, trap, and MX validation (with optional SMTP/API checks and multi-candidate fallback) before anything is queued to send — blocking dead or risky addresses up front to protect your sender reputation.",
         ],
       },

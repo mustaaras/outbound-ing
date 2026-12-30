@@ -44,7 +44,7 @@ const PIPELINE = [
   },
   {
     title: "8-Scope Discovery",
-    desc: "Scans taken TLDs, crt.sh certs, GitHub, Hacker News, App Store, directories, local biz & web.",
+    desc: "Scans 20+ live sources across 8 scopes: TLDs, SSL scans, funded startups, funding filings, apps, directories & web.",
     icon: RadarScopeIcon,
   },
   {
@@ -65,14 +65,14 @@ const PIPELINE = [
 ];
 
 const SCOPES = [
-  "Taken TLDs",
-  "Certificate Transparency (crt.sh)",
-  "GitHub Repos & Orgs",
-  "Hacker News Launches",
-  "App Store Developers",
-  "Software Directories",
-  "Local Businesses (OSM)",
-  "Web Keyword Search",
+  "Exact TLD & Domain Variants",
+  "SSL & Live Web Scans",
+  "Developer & Package Registries",
+  "Startup Launches & Funded Cohorts",
+  "App Store & Podcast Directories",
+  "Software & Extension Marketplaces",
+  "Local Businesses & Funding Filings",
+  "Web Search & Corporate Registries",
 ];
 
 export default async function LandingPage() {
@@ -235,7 +235,7 @@ export default async function LandingPage() {
 
         <div className="mt-8 rounded-2xl border border-zinc-200 bg-white/92 p-4 shadow-xs backdrop-blur-lg sm:mt-10 sm:p-6 dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
           <p className="mb-4 text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-            8 live buyer discovery scopes
+            8 live buyer discovery scopes · 20+ data sources
           </p>
           <div className="flex flex-wrap gap-2">
             {SCOPES.map((scope) => (
