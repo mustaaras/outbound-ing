@@ -124,6 +124,9 @@ export default async function LandingPage() {
       {/* Hero */}
       <section className="relative z-10 overflow-hidden border-b border-zinc-200 py-20 sm:py-28 dark:border-white/10">
         <div className="relative mx-auto max-w-4xl px-4 text-center sm:px-6">
+          <div className="mb-6 inline-block rounded-none border border-zinc-300 bg-white/80 px-3.5 py-1.5 text-xs font-medium tracking-wide text-zinc-700 backdrop-blur-sm dark:border-white/15 dark:bg-zinc-950/75 dark:text-zinc-200">
+            Built for domain investors & brokers
+          </div>
           <h1 className="text-4xl font-bold tracking-tight text-zinc-900 sm:text-6xl dark:text-white">
             Turn your domain portfolio into direct end-user sales on{" "}
             <span className="bg-gradient-to-r from-emerald-500 to-teal-500 bg-clip-text text-transparent dark:from-emerald-400 dark:to-teal-300">
