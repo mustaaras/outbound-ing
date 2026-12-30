@@ -1,6 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
+import {
+  COMPANY_NAME,
+  SITE_DESCRIPTION,
+  SITE_NAME,
+  SITE_URL,
+} from "@/lib/seo";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -11,10 +17,65 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+const googleVerification = process.env.GOOGLE_SITE_VERIFICATION?.trim();
+
 export const metadata: Metadata = {
-  title: "outbound.ing — Autonomous Domain Outbound on Autopilot",
-  description:
-    "Bulk import or sync your domains from Afternic and Spaceship SellerHub, discover real end-user buyers across 8 live sources, verify emails, and send personalized outreach from your own mailbox.",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: "outbound.ing — Autonomous Domain Outbound on Autopilot",
+    template: "%s | outbound.ing",
+  },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  keywords: [
+    "domain outbound",
+    "domain name outreach",
+    "sell domain names",
+    "domain investor software",
+    "domain buyer discovery",
+    "Afternic API sync",
+    "Spaceship SellerHub sync",
+    "automated domain sales",
+    "cold email for domains",
+    "portfolio autopilot",
+  ],
+  authors: [{ name: COMPANY_NAME, url: SITE_URL }],
+  creator: COMPANY_NAME,
+  publisher: COMPANY_NAME,
+  category: "Business Software",
+  alternates: {
+    canonical: "/",
+    types: {
+      "text/markdown": "/llms.txt",
+    },
+  },
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    url: SITE_URL,
+    siteName: SITE_NAME,
+    title: "outbound.ing — Autonomous Domain Outbound on Autopilot",
+    description: SITE_DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "outbound.ing — Autonomous Domain Outbound on Autopilot",
+    description: SITE_DESCRIPTION,
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
+  ...(googleVerification
+    ? { verification: { google: googleVerification } }
+    : {}),
   icons: {
     icon: "/favicon.svg",
     apple: "/apple-touch-icon.png",

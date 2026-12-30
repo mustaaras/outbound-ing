@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { BrandLogo } from "@/components/brand-logo";
 import { LoginForm } from "@/components/auth-forms";
@@ -5,6 +6,11 @@ import { DynamicBackground } from "@/components/dynamic-background";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Sign In",
+  robots: { index: false, follow: false },
+};
 
 export default function LoginPage() {
   const googleEnabled = Boolean(

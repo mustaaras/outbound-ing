@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -25,8 +26,15 @@ import {
 import { ThemeToggle } from "@/components/theme-toggle";
 import { FEATURED_FAQ_ITEMS, TOTAL_FAQ_COUNT } from "@/lib/faq";
 import { PLANS } from "@/lib/plans";
+import { buildHomeJsonLd, safeJsonLd } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "/",
+  },
+};
 
 const PIPELINE = [
   {
@@ -74,6 +82,10 @@ export default async function LandingPage() {
 
   return (
     <div className="relative isolate min-h-screen overflow-x-clip bg-zinc-50 text-zinc-900 dark:bg-[#09090b] dark:text-zinc-100">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(buildHomeJsonLd()) }}
+      />
       <DynamicBackground variant="hero" />
       {/* Header */}
       <header className="sticky top-0 z-40 border-b border-zinc-200 bg-white/85 backdrop-blur dark:border-white/10 dark:bg-[#09090b]/85">

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, Mail } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
@@ -5,10 +6,30 @@ import { DynamicBackground } from "@/components/dynamic-background";
 import { FaqAccordion } from "@/components/faq-accordion";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { FAQ_CATEGORIES } from "@/lib/faq";
+import { buildFaqJsonLd, safeJsonLd } from "@/lib/seo";
+
+export const metadata: Metadata = {
+  title: "FAQ — Domain Outbound, Autopilot & Deliverability",
+  description:
+    "Answers to common questions about outbound.ing buyer discovery, 24/7 Portfolio Autopilot, Afternic & Spaceship SellerHub sync, per-mailbox send pacing, deliverability, security, and pricing.",
+  alternates: {
+    canonical: "/faq",
+  },
+  openGraph: {
+    title: "FAQ — Domain Outbound, Autopilot & Deliverability | outbound.ing",
+    description:
+      "Answers to common questions about outbound.ing buyer discovery, 24/7 Portfolio Autopilot, Afternic & Spaceship SellerHub sync, per-mailbox send pacing, deliverability, security, and pricing.",
+    url: "/faq",
+  },
+};
 
 export default function FaqPage() {
   return (
     <div className="relative isolate min-h-screen bg-zinc-50 text-zinc-900 dark:bg-[#09090b] dark:text-zinc-100">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(buildFaqJsonLd()) }}
+      />
       <DynamicBackground variant="subtle" />
       <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/85 backdrop-blur dark:border-white/10 dark:bg-[#09090b]/85">
         <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4 sm:px-6">

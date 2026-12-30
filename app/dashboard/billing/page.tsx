@@ -293,10 +293,8 @@ function BillingPageInner() {
         </div>
         {!stripeConfigured && (
           <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
-            Stripe keys are not fully configured in this environment yet. Add
-            STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET,
-            STRIPE_PRICE_STARTER_MONTHLY, and STRIPE_PRICE_PRO_MONTHLY to enable
-            live upgrades.
+            Online plan upgrades are temporarily unavailable. Please contact
+            support@outbound.ing if you need assistance.
           </p>
         )}
         <div className="grid gap-4 md:grid-cols-3">

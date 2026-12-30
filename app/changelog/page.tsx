@@ -1,9 +1,26 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { DynamicBackground } from "@/components/dynamic-background";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { CHANGELOG_ENTRIES, type ChangelogTag } from "@/lib/changelog";
+import { buildChangelogJsonLd, safeJsonLd } from "@/lib/seo";
+
+export const metadata: Metadata = {
+  title: "Changelog — Product Updates",
+  description:
+    "Public release notes, new features, improvements, and fixes for outbound.ing.",
+  alternates: {
+    canonical: "/changelog",
+  },
+  openGraph: {
+    title: "Changelog — Product Updates | outbound.ing",
+    description:
+      "Public release notes, new features, improvements, and fixes for outbound.ing.",
+    url: "/changelog",
+  },
+};
 
 function tagStyles(tag: ChangelogTag): string {
   if (tag === "New") {
@@ -18,6 +35,10 @@ function tagStyles(tag: ChangelogTag): string {
 export default function ChangelogPage() {
   return (
     <div className="relative isolate min-h-screen bg-zinc-50 text-zinc-900 dark:bg-[#09090b] dark:text-zinc-100">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(buildChangelogJsonLd()) }}
+      />
       <DynamicBackground variant="subtle" />
       <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/85 backdrop-blur dark:border-white/10 dark:bg-[#09090b]/85">
         <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4 sm:px-6">

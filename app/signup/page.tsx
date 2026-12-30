@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { BrandLogo } from "@/components/brand-logo";
 import { SignupForm } from "@/components/auth-forms";
@@ -6,6 +7,11 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { getTurnstileSiteKey, isTurnstileEnabled } from "@/lib/turnstile";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Create Account",
+  robots: { index: false, follow: false },
+};
 
 export default function SignupPage() {
   const googleEnabled = Boolean(

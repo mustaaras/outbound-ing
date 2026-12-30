@@ -10,11 +10,25 @@ export function isStripeKeyConfigured(): boolean {
   );
 }
 
+function getStarterPriceId(): string | null {
+  return (
+    process.env.STRIPE_PRICE_STARTER_MONTHLY?.trim() ||
+    process.env.STRIPE_PRICE_STARTER?.trim() ||
+    null
+  );
+}
+
+function getProPriceId(): string | null {
+  return (
+    process.env.STRIPE_PRICE_PRO_MONTHLY?.trim() ||
+    process.env.STRIPE_PRICE_PRO?.trim() ||
+    null
+  );
+}
+
 export function isStripeConfigured(): boolean {
   return Boolean(
-    isStripeKeyConfigured() &&
-      process.env.STRIPE_PRICE_STARTER_MONTHLY?.trim() &&
-      process.env.STRIPE_PRICE_PRO_MONTHLY?.trim()
+    isStripeKeyConfigured() && getStarterPriceId() && getProPriceId()
   );
 }
 
@@ -37,14 +51,14 @@ export function getStripe(): Stripe {
 }
 
 export function getPriceIdForTier(tier: PlanTier): string | null {
-  if (tier === "starter") return process.env.STRIPE_PRICE_STARTER_MONTHLY?.trim() || null;
-  if (tier === "pro") return process.env.STRIPE_PRICE_PRO_MONTHLY?.trim() || null;
+  if (tier === "starter") return getStarterPriceId();
+  if (tier === "pro") return getProPriceId();
   return null;
 }
 
 export function getTierForPriceId(priceId: string | null | undefined): PlanTier {
   if (!priceId) return "free";
-  if (priceId === process.env.STRIPE_PRICE_PRO_MONTHLY?.trim()) return "pro";
-  if (priceId === process.env.STRIPE_PRICE_STARTER_MONTHLY?.trim()) return "starter";
+  if (priceId === getProPriceId()) return "pro";
+  if (priceId === getStarterPriceId()) return "starter";
   return "free";
 }
