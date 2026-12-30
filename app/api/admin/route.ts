@@ -64,6 +64,8 @@ export async function GET() {
       optOuts,
       totalOptOuts,
       digestOptedInCount,
+      openSupportTickets,
+      unreadSupportTickets,
     ] = await Promise.all([
       db.user.findMany({
         orderBy: { createdAt: "desc" },
@@ -156,6 +158,10 @@ export async function GET() {
       }),
       db.optOut.count(),
       db.user.count({ where: { weeklyDigestEnabled: true } }),
+      db.supportTicket
+        .count({ where: { status: { in: ["open", "answered"] } } })
+        .catch(() => 0),
+      db.supportTicket.count({ where: { adminHasUnread: true } }).catch(() => 0),
     ]);
 
     const toCountMap = (rows: Array<{ userId: string; _count: { id: number } }>) => {
@@ -251,6 +257,8 @@ export async function GET() {
         bounceRate,
         totalOptOuts,
         digestOptedInCount,
+        openSupportTickets,
+        unreadSupportTickets,
       },
       health: {
         dbOk: true,

@@ -26,13 +26,22 @@ export default async function DashboardLayout({
     redirect("/login");
   }
 
-  const [sentToday, autopilot] = await Promise.all([
-    dailySentCountForUser(user.id),
-    db.autopilotConfig.findUnique({
-      where: { userId: user.id },
-      select: { dailySendCap: true },
-    }),
-  ]);
+  const [sentToday, autopilot, supportUnreadCount, adminSupportUnreadCount] =
+    await Promise.all([
+      dailySentCountForUser(user.id),
+      db.autopilotConfig.findUnique({
+        where: { userId: user.id },
+        select: { dailySendCap: true },
+      }),
+      db.supportTicket
+        .count({ where: { userId: user.id, userHasUnread: true } })
+        .catch(() => 0),
+      user.isAdmin
+        ? db.supportTicket
+            .count({ where: { adminHasUnread: true } })
+            .catch(() => 0)
+        : Promise.resolve(0),
+    ]);
 
   const dailyCap = getEffectiveDailyCapForUser(
     user.plan.dailySendCap,
@@ -49,6 +58,8 @@ export default async function DashboardLayout({
         sentToday={sentToday}
         dailyCap={dailyCap}
         isAdmin={user.isAdmin}
+        supportUnreadCount={supportUnreadCount}
+        adminSupportUnreadCount={adminSupportUnreadCount}
       />
       <main className="relative z-10 lg:ml-64">
         <div className="mx-auto max-w-7xl px-4 pt-5 pb-24 sm:px-6 lg:px-8 lg:py-6">

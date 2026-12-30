@@ -38,6 +38,7 @@ model User {
   campaigns            OutboundCampaign[]
   autopilot            AutopilotConfig?
   optOuts              OptOut[]
+  supportTickets       SupportTicket[]
 
   @@index([passwordResetToken])
 }
@@ -201,4 +202,37 @@ model OptOut {
 
   @@index([email])
   @@index([userId])
+}
+
+model SupportTicket {
+  id             String           @id @default(cuid())
+  userId         String
+  subject        String
+  category       String           @default("general") // general | billing | deliverability | bug | feature
+  status         String           @default("open") // open | answered | closed
+  userHasUnread  Boolean          @default(false)
+  adminHasUnread Boolean          @default(true)
+  lastMessageAt  DateTime         @default(now())
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages       SupportMessage[]
+
+  @@index([userId, lastMessageAt])
+  @@index([status, lastMessageAt])
+  @@index([adminHasUnread])
+  @@index([userId, userHasUnread])
+}
+
+model SupportMessage {
+  id          String        @id @default(cuid())
+  ticketId    String
+  senderRole  String // user | admin
+  senderEmail String
+  senderName  String?
+  body        String
+  createdAt   DateTime      @default(now())
+  ticket      SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
 }

@@ -22,6 +22,7 @@ import {
   MailboxGaugeIcon,
   OutboundTrackIcon,
   PortfolioSyncIcon,
+  SupportDeskIcon,
 } from "@/components/icons/outbound-icons";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +33,7 @@ const NAV_ITEMS = [
   { href: "/dashboard/mailboxes", label: "Mailboxes", icon: MailboxGaugeIcon },
   { href: "/dashboard/integrations", label: "Integrations", icon: IntegrationsNodeIcon },
   { href: "/dashboard/billing", label: "Billing & Settings", icon: BillingCardIcon },
+  { href: "/dashboard/support", label: "Support", icon: SupportDeskIcon },
 ];
 
 const MOBILE_PRIMARY_TABS = NAV_ITEMS.slice(0, 4);
@@ -43,6 +45,8 @@ export function DashboardSidebar({
   sentToday,
   dailyCap,
   isAdmin = false,
+  supportUnreadCount = 0,
+  adminSupportUnreadCount = 0,
 }: {
   userEmail: string;
   planName: string;
@@ -50,6 +54,8 @@ export function DashboardSidebar({
   sentToday: number;
   dailyCap: number;
   isAdmin?: boolean;
+  supportUnreadCount?: number;
+  adminSupportUnreadCount?: number;
 }) {
   const pathname = usePathname();
   const { resolvedTheme, setTheme } = useTheme();
@@ -63,6 +69,7 @@ export function DashboardSidebar({
   const isMoreActive =
     pathname.startsWith("/dashboard/integrations") ||
     pathname.startsWith("/dashboard/billing") ||
+    pathname.startsWith("/dashboard/support") ||
     pathname.startsWith("/dashboard/admin");
 
   const navItems = isAdmin
@@ -107,6 +114,7 @@ export function DashboardSidebar({
           const Icon = item.icon;
           const active = isActive(item.href);
           const isAdminLink = item.href === "/dashboard/admin";
+          const isSupportLink = item.href === "/dashboard/support";
           return (
             <Link
               key={item.href}
@@ -126,9 +134,21 @@ export function DashboardSidebar({
                 )}
               />
               <span className="flex-1">{item.label}</span>
+              {isSupportLink && supportUnreadCount > 0 && (
+                <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-zinc-950">
+                  {supportUnreadCount}
+                </span>
+              )}
               {isAdminLink && (
-                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">
-                  Admin
+                <span className="flex items-center gap-1">
+                  {adminSupportUnreadCount > 0 && (
+                    <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-zinc-950">
+                      {adminSupportUnreadCount}
+                    </span>
+                  )}
+                  <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">
+                    Admin
+                  </span>
                 </span>
               )}
             </Link>

@@ -613,3 +613,214 @@ export async function sendWeeklyDigestEmail(payload: WeeklyDigestPayload) {
     html,
   });
 }
+
+function formatPlainTextHtml(text: string): string {
+  return escapeHtml(text).replace(/\r?\n/g, "<br />");
+}
+
+function renderSupportLedgerEmail(opts: {
+  preheader: string;
+  label: string;
+  heading: string;
+  metaRows: Array<{ key: string; value: string }>;
+  messageLabel: string;
+  messageBody: string;
+  ctaLabel: string;
+  ctaUrl: string;
+  footerNote: string;
+}): string {
+  const metaHtml = opts.metaRows
+    .map(
+      (r) => `<tr>
+        <td style="padding:4px 12px 4px 0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;letter-spacing:0.08em;text-transform:uppercase;color:#71717a;white-space:nowrap;vertical-align:top;">
+          ${escapeHtml(r.key)}
+        </td>
+        <td style="padding:4px 0;font-size:13px;color:#18181b;font-weight:500;">
+          ${escapeHtml(r.value)}
+        </td>
+      </tr>`
+    )
+    .join("");
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>${escapeHtml(opts.heading)}</title>
+</head>
+<body style="margin:0;padding:0;background:#f5f5f4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#18181b;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(opts.preheader)}</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f5f5f4;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;background:#ffffff;border:1px solid #e2e2dd;">
+          <!-- Header -->
+          <tr>
+            <td style="padding:20px 32px;border-bottom:1px solid #e2e2dd;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="font-size:16px;font-weight:700;letter-spacing:-0.02em;color:#09090b;">
+                    outbound<span style="color:#059669;">.ing</span>
+                  </td>
+                  <td align="right" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:#71717a;">
+                    ${escapeHtml(opts.label)}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Body -->
+          <tr>
+            <td style="padding:28px 32px;">
+              <h1 style="margin:0 0 18px;font-size:20px;font-weight:700;letter-spacing:-0.02em;line-height:1.3;color:#09090b;">
+                ${escapeHtml(opts.heading)}
+              </h1>
+
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:12px 16px;background:#fafaf8;border:1px solid #e2e2dd;margin-bottom:22px;">
+                ${metaHtml}
+              </table>
+
+              <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:#71717a;margin-bottom:8px;">
+                ${escapeHtml(opts.messageLabel)}
+              </div>
+              <div style="padding:16px 18px;border-left:2px solid #059669;background:#fafaf8;font-size:14px;line-height:1.65;color:#18181b;">
+                ${formatPlainTextHtml(opts.messageBody)}
+              </div>
+
+              <div style="margin-top:26px;">
+                <a href="${escapeHtml(opts.ctaUrl)}" style="display:inline-block;background:#09090b;color:#ffffff;font-size:13px;font-weight:600;letter-spacing:0.01em;text-decoration:none;padding:12px 22px;">
+                  ${escapeHtml(opts.ctaLabel)} &rarr;
+                </a>
+              </div>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="padding:16px 32px;background:#fafaf8;border-top:1px solid #e2e2dd;font-size:11px;line-height:1.6;color:#71717a;">
+              ${escapeHtml(opts.footerNote)}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+export async function sendSupportTicketAdminEmail(params: {
+  to: string;
+  ticketId: string;
+  shortId: string;
+  subject: string;
+  category: string;
+  messageBody: string;
+  userEmail: string;
+  userName?: string | null;
+  planName: string;
+  isNewTicket: boolean;
+}) {
+  const appUrl = getAppUrl();
+  const ticketUrl = `${appUrl}/dashboard/admin?tab=support&ticket=${encodeURIComponent(
+    params.ticketId
+  )}`;
+  const actionLabel = params.isNewTicket ? "New ticket" : "New reply";
+  const subject = `[Support #${params.shortId}] ${actionLabel}: ${params.subject}`;
+  const senderLabel = params.userName
+    ? `${params.userName} <${params.userEmail}>`
+    : params.userEmail;
+
+  const text = [
+    `${actionLabel} on outbound.ing Support`,
+    `Ticket: #${params.shortId}`,
+    `Subject: ${params.subject}`,
+    `Category: ${params.category}`,
+    `From: ${senderLabel} (${params.planName} Plan)`,
+    "",
+    params.messageBody,
+    "",
+    `Reply in Admin Portal: ${ticketUrl}`,
+  ].join("\n");
+
+  const html = renderSupportLedgerEmail({
+    preheader: `${senderLabel}: ${params.messageBody.slice(0, 90)}`,
+    label: `Support Desk · #${params.shortId}`,
+    heading: `${actionLabel}: ${params.subject}`,
+    metaRows: [
+      { key: "Ticket", value: `#${params.shortId}` },
+      { key: "From", value: senderLabel },
+      { key: "Plan", value: params.planName },
+      { key: "Category", value: params.category },
+    ],
+    messageLabel: params.isNewTicket ? "Message" : "Latest reply from user",
+    messageBody: params.messageBody,
+    ctaLabel: "Open in Admin Portal",
+    ctaUrl: ticketUrl,
+    footerNote:
+      "You are receiving this notification as an outbound.ing administrator. Reply directly in the Admin Portal so the message is saved to the ticket thread and emailed to the user.",
+  });
+
+  return sendTransactionalEmail({
+    to: params.to,
+    subject,
+    text,
+    html,
+    replyTo: params.userEmail,
+  });
+}
+
+export async function sendSupportReplyUserEmail(params: {
+  to: string;
+  userName?: string | null;
+  ticketId: string;
+  shortId: string;
+  subject: string;
+  category: string;
+  status: string;
+  replyBody: string;
+}) {
+  const appUrl = getAppUrl();
+  const ticketUrl = `${appUrl}/dashboard/support?ticket=${encodeURIComponent(
+    params.ticketId
+  )}`;
+  const displayName = params.userName?.trim() || "there";
+  const subject = `Re: ${params.subject} [Ticket #${params.shortId}]`;
+
+  const text = [
+    `Hi ${displayName},`,
+    "",
+    `outbound.ing Support replied to your ticket #${params.shortId} (${params.subject}).`,
+    `Status: ${params.status}`,
+    "",
+    params.replyBody,
+    "",
+    `View and reply in your dashboard: ${ticketUrl}`,
+  ].join("\n");
+
+  const html = renderSupportLedgerEmail({
+    preheader: `Support reply on #${params.shortId}: ${params.replyBody.slice(0, 90)}`,
+    label: `Support · #${params.shortId}`,
+    heading: `Reply on: ${params.subject}`,
+    metaRows: [
+      { key: "Ticket", value: `#${params.shortId}` },
+      { key: "Category", value: params.category },
+      { key: "Status", value: params.status },
+    ],
+    messageLabel: "Reply from outbound.ing Support",
+    messageBody: params.replyBody,
+    ctaLabel: "View Ticket & Reply",
+    ctaUrl: ticketUrl,
+    footerNote:
+      "You received this email because you opened a support ticket on outbound.ing. Open your dashboard to view the full conversation or send a follow-up reply.",
+  });
+
+  return sendTransactionalEmail({
+    to: params.to,
+    subject,
+    text,
+    html,
+  });
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -10,6 +10,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Send,
   Trash2,
   Zap,
 } from "lucide-react";
@@ -21,6 +22,7 @@ import {
   OutboundTrackIcon,
   PortfolioSyncIcon,
   RadarScopeIcon,
+  SupportDeskIcon,
 } from "@/components/icons/outbound-icons";
 
 interface AdminData {
@@ -42,6 +44,8 @@ interface AdminData {
     bounceRate: number;
     totalOptOuts: number;
     digestOptedInCount: number;
+    openSupportTickets?: number;
+    unreadSupportTickets?: number;
   };
   health: {
     dbOk: boolean;
@@ -110,7 +114,47 @@ interface AdminData {
   }>;
 }
 
-type Tab = "overview" | "users" | "events" | "suppression";
+type Tab = "overview" | "support" | "users" | "events" | "suppression";
+
+interface AdminSupportMessage {
+  id: string;
+  senderRole: "user" | "admin" | string;
+  senderEmail: string;
+  senderName: string | null;
+  body: string;
+  createdAt: string;
+}
+
+interface AdminSupportTicket {
+  id: string;
+  shortId: string;
+  subject: string;
+  category: string;
+  status: "open" | "answered" | "closed" | string;
+  userHasUnread: boolean;
+  adminHasUnread: boolean;
+  lastMessageAt: string;
+  createdAt: string;
+  updatedAt: string;
+  user: {
+    id: string;
+    email: string;
+    name: string | null;
+    effectivePlan: string;
+    effectivePlanName: string;
+  };
+  messages: AdminSupportMessage[];
+}
+
+function supportStatusPill(status: string): string {
+  if (status === "answered") {
+    return "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400";
+  }
+  if (status === "closed") {
+    return "border-zinc-300 bg-zinc-100 text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400";
+  }
+  return "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400";
+}
 
 function formatLocalTimestamp(iso: string): string {
   const d = new Date(iso);
@@ -173,14 +217,68 @@ export function AdminPortalClient({
   const [optOutEmail, setOptOutEmail] = useState("");
   const [optOutReason, setOptOutReason] = useState("");
 
+  // Support Desk state
+  const [supportTickets, setSupportTickets] = useState<AdminSupportTicket[]>(
+    []
+  );
+  const [supportFilter, setSupportFilter] = useState<
+    "all" | "unread" | "open" | "answered" | "closed"
+  >("all");
+  const [supportSearch, setSupportSearch] = useState("");
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [adminReplyBody, setAdminReplyBody] = useState("");
+  const [closeAfterReply, setCloseAfterReply] = useState(false);
+  const [sendingSupportReply, setSendingSupportReply] = useState(false);
+  const [updatingTicketStatus, setUpdatingTicketStatus] = useState(false);
+  const initialSupportTicketRef = useRef<string | null>(null);
+  const appliedSupportParamRef = useRef(false);
+
+  const markAdminTicketRead = useCallback(async (ticketId: string) => {
+    try {
+      const res = await fetch("/api/admin/support", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticketId, action: "mark_read" }),
+      });
+      if (!res.ok) return;
+      setSupportTickets((prev) =>
+        prev.map((t) =>
+          t.id === ticketId ? { ...t, adminHasUnread: false } : t
+        )
+      );
+    } catch {
+      // Non-critical background sync
+    }
+  }, []);
+
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/admin", { cache: "no-store" });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
+      const [adminRes, supportRes] = await Promise.all([
+        fetch("/api/admin", { cache: "no-store" }),
+        fetch("/api/admin/support", { cache: "no-store" }),
+      ]);
+      if (!adminRes.ok) {
+        const body = await adminRes.json().catch(() => ({}));
         throw new Error(body?.error || "Failed to load admin portal");
       }
-      setData(await res.json());
+      setData(await adminRes.json());
+
+      if (supportRes.ok) {
+        const supportData = await supportRes.json();
+        const rows: AdminSupportTicket[] = supportData.tickets || [];
+        setSupportTickets(rows);
+        if (!appliedSupportParamRef.current) {
+          appliedSupportParamRef.current = true;
+          const targetId = initialSupportTicketRef.current;
+          if (targetId && rows.some((t) => t.id === targetId)) {
+            setSelectedTicketId(targetId);
+            const match = rows.find((t) => t.id === targetId);
+            if (match?.adminHasUnread) void markAdminTicketRead(match.id);
+          } else if (rows.length > 0) {
+            setSelectedTicketId(rows[0].id);
+          }
+        }
+      }
     } catch (err: unknown) {
       setNotice({
         type: "err",
@@ -189,11 +287,101 @@ export function AdminPortalClient({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [markAdminTicketRead]);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const paramTab = params.get("tab");
+    const paramTicket = params.get("ticket");
+    if (paramTicket) initialSupportTicketRef.current = paramTicket;
+    if (
+      paramTab === "support" ||
+      paramTab === "users" ||
+      paramTab === "events" ||
+      paramTab === "suppression"
+    ) {
+      setTab(paramTab);
+    }
     void load();
   }, [load]);
+
+  async function handleAdminSendReply(e?: React.FormEvent) {
+    if (e) e.preventDefault();
+    if (!selectedTicketId || !adminReplyBody.trim()) return;
+    setSendingSupportReply(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/admin/support", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ticketId: selectedTicketId,
+          body: adminReplyBody,
+          closeAfterReply,
+        }),
+      });
+      const resData = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNotice({
+          type: "err",
+          text: resData?.error || "Failed to send reply.",
+        });
+        return;
+      }
+      const updated: AdminSupportTicket = resData.ticket;
+      setSupportTickets((prev) => [
+        updated,
+        ...prev.filter((t) => t.id !== updated.id),
+      ]);
+      setAdminReplyBody("");
+      setCloseAfterReply(false);
+      setNotice({
+        type: "ok",
+        text: resData.emailSent
+          ? `Reply saved to #${updated.shortId} and emailed to ${updated.user.email}.`
+          : `Reply saved to #${updated.shortId} (email notification skipped: ${resData.emailSkippedReason || "not configured"}).`,
+      });
+    } catch {
+      setNotice({ type: "err", text: "Network error sending reply." });
+    } finally {
+      setSendingSupportReply(false);
+    }
+  }
+
+  async function handleAdminTicketStatus(
+    ticketId: string,
+    status: "open" | "answered" | "closed"
+  ) {
+    setUpdatingTicketStatus(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/admin/support", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticketId, action: "set_status", status }),
+      });
+      const resData = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNotice({
+          type: "err",
+          text: resData?.error || "Could not update status.",
+        });
+        return;
+      }
+      const updated: AdminSupportTicket = resData.ticket;
+      setSupportTickets((prev) =>
+        prev.map((t) => (t.id === updated.id ? updated : t))
+      );
+      setNotice({
+        type: "ok",
+        text: `Ticket #${updated.shortId} marked as ${status}.`,
+      });
+    } catch {
+      setNotice({ type: "err", text: "Network error updating ticket." });
+    } finally {
+      setUpdatingTicketStatus(false);
+    }
+  }
 
   async function runAction(
     key: string,
@@ -307,22 +495,32 @@ export function AdminPortalClient({
         {(
           [
             { id: "overview", label: "Overview & Health" },
+            {
+              id: "support",
+              label: `Support (${supportTickets.filter((t) => t.status !== "closed").length})`,
+              badge: supportTickets.filter((t) => t.adminHasUnread).length,
+            },
             { id: "users", label: `Users (${data.kpis.totalUsers})` },
             { id: "events", label: `Activity & Errors (${data.events.length})` },
             { id: "suppression", label: `Global Suppression (${data.kpis.totalOptOuts})` },
-          ] as Array<{ id: Tab; label: string }>
+          ] as Array<{ id: Tab; label: string; badge?: number }>
         ).map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`shrink-0 rounded-lg px-3.5 py-2 text-xs font-medium transition ${
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium transition ${
               tab === t.id
                 ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
                 : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/5"
             }`}
           >
-            {t.label}
+            <span>{t.label}</span>
+            {t.badge && t.badge > 0 ? (
+              <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-zinc-950">
+                {t.badge}
+              </span>
+            ) : null}
           </button>
         ))}
       </div>
@@ -596,6 +794,303 @@ export function AdminPortalClient({
           </div>
         </div>
       )}
+
+      {/* SUPPORT TAB */}
+      {tab === "support" &&
+        (() => {
+          const q = supportSearch.trim().toLowerCase();
+          const filteredSupport = supportTickets.filter((t) => {
+            if (supportFilter === "unread" && !t.adminHasUnread) return false;
+            if (
+              (supportFilter === "open" ||
+                supportFilter === "answered" ||
+                supportFilter === "closed") &&
+              t.status !== supportFilter
+            ) {
+              return false;
+            }
+            if (!q) return true;
+            return (
+              t.subject.toLowerCase().includes(q) ||
+              t.user.email.toLowerCase().includes(q) ||
+              (t.user.name || "").toLowerCase().includes(q) ||
+              t.shortId.toLowerCase().includes(q)
+            );
+          });
+          const activeTicket =
+            supportTickets.find((t) => t.id === selectedTicketId) ?? null;
+
+          return (
+            <div className="space-y-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="relative flex-1 sm:max-w-sm">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                  <input
+                    value={supportSearch}
+                    onChange={(e) => setSupportSearch(e.target.value)}
+                    placeholder="Search email, subject, or #ID..."
+                    className="w-full rounded-lg border border-zinc-200 bg-white py-2 pl-9 pr-3 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-[#111115] dark:text-white"
+                  />
+                </div>
+                <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+                  {(
+                    [
+                      { id: "all", label: `All (${supportTickets.length})` },
+                      {
+                        id: "unread",
+                        label: `Needs Reply (${supportTickets.filter((t) => t.adminHasUnread).length})`,
+                      },
+                      {
+                        id: "open",
+                        label: `Open (${supportTickets.filter((t) => t.status === "open").length})`,
+                      },
+                      {
+                        id: "answered",
+                        label: `Answered (${supportTickets.filter((t) => t.status === "answered").length})`,
+                      },
+                      {
+                        id: "closed",
+                        label: `Closed (${supportTickets.filter((t) => t.status === "closed").length})`,
+                      },
+                    ] as Array<{ id: typeof supportFilter; label: string }>
+                  ).map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setSupportFilter(p.id)}
+                      className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                        supportFilter === p.id
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                          : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/5"
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid gap-4 lg:grid-cols-12">
+                {/* Inbox list */}
+                <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white lg:col-span-5 dark:border-white/10 dark:bg-[#111115]">
+                  {filteredSupport.length === 0 ? (
+                    <div className="p-8 text-center">
+                      <SupportDeskIcon className="mx-auto h-7 w-7 opacity-60" />
+                      <p className="mt-2 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                        {supportTickets.length === 0
+                          ? "No support tickets yet"
+                          : "No tickets match your filter"}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-zinc-200 dark:divide-white/5">
+                      {filteredSupport.map((t) => {
+                        const isSelected = t.id === selectedTicketId;
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedTicketId(t.id);
+                              if (t.adminHasUnread) {
+                                void markAdminTicketRead(t.id);
+                              }
+                            }}
+                            className={`block w-full px-4 py-3.5 text-left transition ${
+                              isSelected
+                                ? "bg-emerald-500/10"
+                                : "hover:bg-zinc-50 dark:hover:bg-white/[0.03]"
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex min-w-0 items-center gap-2">
+                                {t.adminHasUnread && (
+                                  <span
+                                    className="h-2 w-2 shrink-0 rounded-full bg-emerald-500"
+                                    title="Unread"
+                                  />
+                                )}
+                                <p className="truncate text-sm font-semibold text-zinc-900 dark:text-white">
+                                  {t.subject}
+                                </p>
+                              </div>
+                              <span
+                                className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold capitalize ${supportStatusPill(
+                                  t.status
+                                )}`}
+                              >
+                                {t.status}
+                              </span>
+                            </div>
+                            <p className="mt-1 truncate text-xs text-zinc-600 dark:text-zinc-400">
+                              {t.user.email}{" "}
+                              <span className="ml-1 rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium uppercase text-zinc-600 dark:bg-white/10 dark:text-zinc-300">
+                                {t.user.effectivePlanName}
+                              </span>
+                            </p>
+                            <div className="mt-1.5 flex items-center justify-between text-[11px] text-zinc-500">
+                              <span className="font-mono">
+                                #{t.shortId} · {t.category}
+                              </span>
+                              <span>{formatLocalTimestamp(t.lastMessageAt)}</span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Thread & reply composer */}
+                <div className="rounded-2xl border border-zinc-200 bg-white lg:col-span-7 dark:border-white/10 dark:bg-[#111115]">
+                  {!activeTicket ? (
+                    <div className="flex h-full min-h-[280px] flex-col items-center justify-center p-8 text-center">
+                      <SupportDeskIcon className="h-8 w-8 opacity-60" />
+                      <p className="mt-3 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                        Select a ticket to read and reply
+                      </p>
+                      <p className="mt-1 text-xs text-zinc-500">
+                        Replies appear immediately in the user&apos;s dashboard and trigger an email notification.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="flex h-full flex-col">
+                      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-zinc-200 p-5 dark:border-white/10">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="text-base font-semibold text-zinc-900 dark:text-white">
+                              {activeTicket.subject}
+                            </h2>
+                            <span
+                              className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold capitalize ${supportStatusPill(
+                                activeTicket.status
+                              )}`}
+                            >
+                              {activeTicket.status}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs text-zinc-500">
+                            <span className="font-mono">
+                              #{activeTicket.shortId}
+                            </span>{" "}
+                            · {activeTicket.user.name ? `${activeTicket.user.name} · ` : ""}
+                            {activeTicket.user.email} ({activeTicket.user.effectivePlanName} Plan) ·{" "}
+                            {activeTicket.category}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {(["open", "answered", "closed"] as const).map((s) => (
+                            <button
+                              key={s}
+                              type="button"
+                              disabled={
+                                updatingTicketStatus ||
+                                activeTicket.status === s
+                              }
+                              onClick={() =>
+                                void handleAdminTicketStatus(activeTicket.id, s)
+                              }
+                              className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium capitalize transition disabled:opacity-50 ${
+                                activeTicket.status === s
+                                  ? supportStatusPill(s)
+                                  : "border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-white/10 dark:text-zinc-400 dark:hover:bg-white/5"
+                              }`}
+                            >
+                              {s}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="max-h-[420px] flex-1 space-y-3 overflow-y-auto p-5">
+                        {activeTicket.messages.map((msg) => {
+                          const isAdminMsg = msg.senderRole === "admin";
+                          return (
+                            <div
+                              key={msg.id}
+                              className={`rounded-xl border p-4 ${
+                                isAdminMsg
+                                  ? "border-emerald-500/30 bg-emerald-50/70 dark:border-emerald-500/30 dark:bg-[#0e1a17]"
+                                  : "border-zinc-200 bg-zinc-50 dark:border-white/10 dark:bg-white/[0.03]"
+                              }`}
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <span
+                                  className={`font-semibold ${
+                                    isAdminMsg
+                                      ? "text-emerald-700 dark:text-emerald-400"
+                                      : "text-zinc-900 dark:text-white"
+                                  }`}
+                                >
+                                  {isAdminMsg
+                                    ? "outbound.ing Support (You)"
+                                    : `${msg.senderName || msg.senderEmail}`}
+                                </span>
+                                <span className="text-[11px] text-zinc-500">
+                                  {formatLocalTimestamp(msg.createdAt)}
+                                </span>
+                              </div>
+                              <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-zinc-700 dark:text-zinc-200">
+                                {msg.body}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <form
+                        onSubmit={handleAdminSendReply}
+                        className="space-y-3 border-t border-zinc-200 p-4 dark:border-white/10"
+                      >
+                        <textarea
+                          value={adminReplyBody}
+                          onChange={(e) => setAdminReplyBody(e.target.value)}
+                          onKeyDown={(e) => {
+                            if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                              e.preventDefault();
+                              void handleAdminSendReply();
+                            }
+                          }}
+                          rows={4}
+                          maxLength={4000}
+                          placeholder={`Reply to ${activeTicket.user.email}... (Cmd/Ctrl+Enter to send)`}
+                          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+                        />
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+                            <input
+                              type="checkbox"
+                              checked={closeAfterReply}
+                              onChange={(e) =>
+                                setCloseAfterReply(e.target.checked)
+                              }
+                              className="h-3.5 w-3.5 rounded border-zinc-300 accent-emerald-500"
+                            />
+                            Close ticket after sending
+                          </label>
+                          <button
+                            type="submit"
+                            disabled={
+                              sendingSupportReply || !adminReplyBody.trim()
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
+                          >
+                            {sendingSupportReply ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Send className="h-3.5 w-3.5" />
+                            )}
+                            Send Reply &amp; Email User
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
       {/* USERS TAB */}
       {tab === "users" && (

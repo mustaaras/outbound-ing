@@ -475,6 +475,48 @@ export function AdminConsoleIcon({ className, ...props }: OutboundIconProps) {
   );
 }
 
+/**
+ * Support Desk: crisp architectural ticket message frame with emerald reply chevron.
+ */
+export function SupportDeskIcon({ className, ...props }: OutboundIconProps) {
+  return (
+    <svg
+      viewBox="0 0 32 32"
+      fill="none"
+      aria-hidden="true"
+      className={cn(BASE, className)}
+      {...props}
+    >
+      <path
+        d="M4.5 6.5H27.5V21.5H13.5L7.5 26.5V21.5H4.5V6.5Z"
+        className={cn(INK, INK_FILL)}
+        strokeWidth="1.8"
+        strokeLinejoin="miter"
+      />
+      <path
+        d="M9.5 12H20.5"
+        className={INK}
+        strokeWidth="1.7"
+        strokeLinecap="square"
+      />
+      <path
+        d="M9.5 16.5H15.5"
+        className={INK}
+        strokeWidth="1.7"
+        strokeOpacity="0.6"
+        strokeLinecap="square"
+      />
+      <path
+        d="M20 14L23 16.5L20 19"
+        className={EMERALD}
+        strokeWidth="1.9"
+        strokeLinecap="square"
+        strokeLinejoin="miter"
+      />
+    </svg>
+  );
+}
+
 export const OUTBOUND_ICON_POOL = {
   portfolioSync: PortfolioSyncIcon,
   radarScope: RadarScopeIcon,
@@ -491,6 +533,7 @@ export const OUTBOUND_ICON_POOL = {
   integrationsNode: IntegrationsNodeIcon,
   billingCard: BillingCardIcon,
   adminConsole: AdminConsoleIcon,
+  supportDesk: SupportDeskIcon,
 } satisfies Record<string, ComponentType<OutboundIconProps>>;
 
 export type OutboundIconName = keyof typeof OUTBOUND_ICON_POOL;
