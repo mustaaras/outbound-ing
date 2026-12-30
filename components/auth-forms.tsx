@@ -114,7 +114,7 @@ function LoginFormInner({ googleEnabled }: { googleEnabled: boolean }) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="mt-8 space-y-4 rounded-2xl border border-zinc-200 bg-white p-7 shadow-xl shadow-zinc-200/50 dark:border-white/10 dark:bg-[#0f0f13] dark:shadow-none"
+      className="mt-8 space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xl shadow-zinc-200/50 sm:p-7 dark:border-white/10 dark:bg-[#0f0f13] dark:shadow-none"
     >
       {error && (
         <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-600 dark:text-red-400">
@@ -140,7 +140,7 @@ function LoginFormInner({ googleEnabled }: { googleEnabled: boolean }) {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@domain.com"
-          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
+          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-base text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
         />
       </div>
       <div>
@@ -162,7 +162,7 @@ function LoginFormInner({ googleEnabled }: { googleEnabled: boolean }) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••"
-            className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 pr-10 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
+            className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 pr-10 text-base text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
           />
           <button
             type="button"
@@ -320,7 +320,7 @@ export function SignupForm({
   return (
     <form
       onSubmit={handleSubmit}
-      className="mt-8 space-y-4 rounded-2xl border border-zinc-200 bg-white p-7 shadow-xl shadow-zinc-200/50 dark:border-white/10 dark:bg-[#0f0f13] dark:shadow-none"
+      className="mt-8 space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xl shadow-zinc-200/50 sm:p-7 dark:border-white/10 dark:bg-[#0f0f13] dark:shadow-none"
     >
       {error && (
         <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-600 dark:text-red-400">
@@ -347,7 +347,7 @@ export function SignupForm({
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Alex Rivera"
-          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
+          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-base text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
         />
       </div>
       <div>
@@ -361,7 +361,7 @@ export function SignupForm({
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@domain.com"
-          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
+          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-base text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
         />
       </div>
       <div>
@@ -376,7 +376,7 @@ export function SignupForm({
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Create a strong password"
-            className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 pr-10 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
+            className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 pr-10 text-base text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
           />
           <button
             type="button"
@@ -446,7 +446,7 @@ export function SignupForm({
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             placeholder="Re-enter your password"
-            className={`w-full rounded-lg border bg-zinc-50 px-3.5 py-2.5 pr-10 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500 ${
+            className={`w-full rounded-lg border bg-zinc-50 px-3.5 py-2.5 pr-10 text-base text-zinc-900 placeholder:text-zinc-400 focus:outline-none sm:text-sm dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500 ${
               showMismatch
                 ? "border-red-500/60 focus:border-red-500"
                 : passwordsMatch

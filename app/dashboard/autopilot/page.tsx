@@ -203,7 +203,7 @@ export default function AutopilotPage() {
       )}
 
       {/* Queue metrics */}
-      <div className="grid gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
         <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/10 dark:bg-white/[0.03]">
           <p className="text-xs text-zinc-500">Eligible Active</p>
           <p className="mt-1 text-2xl font-bold text-zinc-900 dark:text-white">
@@ -231,10 +231,10 @@ export default function AutopilotPage() {
       </div>
 
       {summary?.nextDomain && (
-        <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-3.5 text-sm dark:border-emerald-500/20 dark:bg-emerald-500/[0.06]">
-          <div className="flex items-center gap-2.5">
-            <Bot className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-            <span className="text-zinc-700 dark:text-zinc-300">
+        <div className="flex flex-col items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-3.5 dark:border-emerald-500/20 dark:bg-emerald-500/[0.06]">
+          <div className="flex min-w-0 items-start gap-2.5 sm:items-center">
+            <Bot className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 sm:mt-0 dark:text-emerald-400" />
+            <span className="break-all text-zinc-700 dark:text-zinc-300">
               Next up in queue:{" "}
               <strong className="text-zinc-900 dark:text-white">{summary.nextDomain.name}</strong>
               {summary.nextDomain.price ? (
@@ -245,7 +245,7 @@ export default function AutopilotPage() {
             </span>
           </div>
           {summary.nextDomain.expiresAt && (
-            <span className="text-xs text-zinc-500 dark:text-zinc-400">
+            <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">
               exp {new Date(summary.nextDomain.expiresAt).toLocaleDateString()}
             </span>
           )}
@@ -254,9 +254,9 @@ export default function AutopilotPage() {
 
       <form
         onSubmit={handleSave}
-        className="space-y-6 rounded-2xl border border-zinc-200 bg-white p-6 dark:border-white/10 dark:bg-white/[0.03]"
+        className="space-y-6 rounded-2xl border border-zinc-200 bg-white p-4 sm:p-6 dark:border-white/10 dark:bg-white/[0.03]"
       >
-        <div className="flex items-center justify-between border-b border-zinc-200 pb-4 dark:border-white/10">
+        <div className="flex items-center justify-between gap-4 border-b border-zinc-200 pb-4 dark:border-white/10">
           <div>
             <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">
               Enable 24/7 Portfolio Autopilot
@@ -269,7 +269,7 @@ export default function AutopilotPage() {
             type="button"
             disabled={!autopilotAllowed}
             onClick={() => setEnabled((v) => !v)}
-            className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${
               enabled ? "bg-emerald-500" : "bg-zinc-300 dark:bg-white/15"
             } disabled:opacity-50`}
           >
@@ -292,7 +292,7 @@ export default function AutopilotPage() {
               max={3600}
               value={sendGapSeconds}
               onChange={(e) => setSendGapSeconds(Number(e.target.value))}
-              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
             />
           </div>
           <div>
@@ -305,7 +305,7 @@ export default function AutopilotPage() {
               max={planDailyCap}
               value={dailySendCap}
               onChange={(e) => setDailySendCap(Number(e.target.value))}
-              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
             />
           </div>
           <div>
@@ -318,7 +318,7 @@ export default function AutopilotPage() {
               max={95}
               value={minFitScore}
               onChange={(e) => setMinFitScore(Number(e.target.value))}
-              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
             />
           </div>
           <div>
@@ -330,7 +330,7 @@ export default function AutopilotPage() {
               min={0}
               value={minDomainPrice}
               onChange={(e) => setMinDomainPrice(Number(e.target.value))}
-              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
             />
           </div>
           <div>
@@ -343,7 +343,7 @@ export default function AutopilotPage() {
               max={30}
               value={followUpDelayDays}
               onChange={(e) => setFollowUpDelayDays(Number(e.target.value))}
-              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
             />
           </div>
           <div className="flex flex-col justify-end gap-2 pb-1">
@@ -403,7 +403,7 @@ export default function AutopilotPage() {
             value={exclusionsText}
             onChange={(e) => setExclusionsText(e.target.value)}
             placeholder="mybrand.com, test-keyword"
-            className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+            className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/10 dark:bg-white/5 dark:text-white"
           />
         </div>
 
@@ -411,7 +411,7 @@ export default function AutopilotPage() {
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-60 sm:w-auto"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             Save Autopilot Settings

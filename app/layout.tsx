@@ -1,9 +1,15 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"] });
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
 
 export const metadata: Metadata = {
   title: "outbound.ing — Autonomous Domain Outbound on Autopilot",
@@ -23,7 +29,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning className="dark">
       <body
-        className={`${inter.className} min-h-screen bg-zinc-50 text-zinc-900 antialiased dark:bg-[#0b0b0e] dark:text-zinc-100`}
+        className={`${inter.className} min-h-dvh overflow-x-clip bg-zinc-50 text-zinc-900 antialiased dark:bg-[#0b0b0e] dark:text-zinc-100`}
       >
         <ThemeProvider
           attribute="class"

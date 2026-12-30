@@ -370,9 +370,9 @@ function CampaignsInner() {
       {/* Launch form */}
       <form
         onSubmit={handleLaunch}
-        className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-white/[0.03]"
+        className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-5 dark:border-white/10 dark:bg-white/[0.03]"
       >
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">
             Launch New Campaign
           </h2>
@@ -383,31 +383,23 @@ function CampaignsInner() {
             Or bulk import / sync portfolio →
           </Link>
         </div>
-        <div className="grid gap-3 md:grid-cols-12">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-12">
           <input
             type="text"
             required
             value={seedDomain}
             onChange={(e) => setSeedDomain(e.target.value)}
             placeholder="Domain to sell (e.g. cloudpulse.com)"
-            className="rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none md:col-span-4 dark:border-white/10 dark:bg-white/5 dark:text-white"
+            className="col-span-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-base text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none sm:text-sm md:col-span-4 dark:border-white/10 dark:bg-white/5 dark:text-white"
           />
           <input
             type="number"
             min="0"
             value={askingPrice}
             onChange={(e) => setAskingPrice(e.target.value)}
-            placeholder="Asking $ (optional)"
-            className="rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none md:col-span-2 dark:border-white/10 dark:bg-white/5 dark:text-white"
+            placeholder="Asking $ (opt.)"
+            className="col-span-1 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-base text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none sm:text-sm md:col-span-2 dark:border-white/10 dark:bg-white/5 dark:text-white"
           />
-          <select
-            value={mode}
-            onChange={(e) => setMode(e.target.value as "autopilot" | "review")}
-            className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none md:col-span-2 dark:border-white/10 dark:bg-zinc-900 dark:text-white"
-          >
-            <option value="review">Review Drafts First</option>
-            <option value="autopilot">Auto-Send (Autopilot)</option>
-          </select>
           <input
             type="number"
             min="0"
@@ -416,12 +408,20 @@ function CampaignsInner() {
             onChange={(e) => setMinFitScore(e.target.value)}
             title="Minimum fit score (0-95)"
             placeholder="Min Fit"
-            className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none md:col-span-1 dark:border-white/10 dark:bg-white/5 dark:text-white"
+            className="col-span-1 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm md:col-span-1 dark:border-white/10 dark:bg-white/5 dark:text-white"
           />
+          <select
+            value={mode}
+            onChange={(e) => setMode(e.target.value as "autopilot" | "review")}
+            className="col-span-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm md:col-span-2 dark:border-white/10 dark:bg-zinc-900 dark:text-white"
+          >
+            <option value="review">Review Drafts First</option>
+            <option value="autopilot">Auto-Send (Autopilot)</option>
+          </select>
           <button
             type="submit"
             disabled={busy}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-60 md:col-span-3"
+            className="col-span-2 inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-60 md:col-span-3"
           >
             {busy ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -433,8 +433,8 @@ function CampaignsInner() {
             )}
           </button>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-[11px] font-medium text-zinc-500">Scopes:</span>
+        <div className="no-scrollbar mt-3 flex items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:pb-0">
+          <span className="mr-1 shrink-0 text-[11px] font-medium text-zinc-500">Scopes:</span>
           {ALL_SCOPES.map((s) => {
             const on = selectedScopes.includes(s.id);
             return (
@@ -442,7 +442,7 @@ function CampaignsInner() {
                 key={s.id}
                 type="button"
                 onClick={() => toggleScope(s.id)}
-                className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
                   on
                     ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-500 dark:text-emerald-300"
                     : "border-zinc-200 text-zinc-400 hover:text-zinc-600 dark:border-white/10 dark:hover:text-zinc-200"
@@ -479,7 +479,7 @@ function CampaignsInner() {
               </p>
             ) : (
               events.map((ev) => (
-                <div key={ev.id} className="flex gap-2 py-0.5">
+                <div key={ev.id} className="flex flex-wrap gap-x-2 gap-y-0.5 py-0.5">
                   <span className="shrink-0 text-zinc-600">
                     {new Date(ev.createdAt).toLocaleTimeString()}
                   </span>
@@ -487,7 +487,7 @@ function CampaignsInner() {
                     <span className="shrink-0 text-zinc-500">[{ev.scope}]</span>
                   )}
                   <span
-                    className={
+                    className={`min-w-0 break-words ${
                       ev.level === "success"
                         ? "text-emerald-400"
                         : ev.level === "warning"
@@ -495,7 +495,7 @@ function CampaignsInner() {
                           : ev.level === "error"
                             ? "text-red-400"
                             : "text-zinc-300"
-                    }
+                    }`}
                   >
                     {ev.message}
                   </span>
@@ -533,7 +533,7 @@ function CampaignsInner() {
                 key={camp.id}
                 className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-white/10 dark:bg-white/[0.03]"
               >
-                <div className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
+                <div className="flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-base font-semibold text-zinc-900 dark:text-white">
@@ -654,14 +654,14 @@ function CampaignsInner() {
 
                 {expanded && (
                   <div className="border-t border-zinc-200 dark:border-white/10">
-                    <div className="flex flex-wrap gap-1.5 border-b border-zinc-200 px-5 py-2.5 dark:border-white/10">
+                    <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-zinc-200 px-4 py-2.5 sm:flex-wrap sm:px-5 dark:border-white/10">
                       {["all", "draft_ready", "queued", "sent", "replied", "bounced", "failed", "skipped"].map(
                         (f) => (
                           <button
                             key={f}
                             type="button"
                             onClick={() => setJobFilter(f)}
-                            className={`rounded-md px-2.5 py-1 text-[11px] font-medium capitalize ${
+                            className={`shrink-0 rounded-md px-2.5 py-1 text-[11px] font-medium capitalize ${
                               jobFilter === f
                                 ? "bg-emerald-500/15 text-emerald-500"
                                 : "text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/5"
@@ -672,7 +672,95 @@ function CampaignsInner() {
                         )
                       )}
                     </div>
-                    <div className="overflow-x-auto">
+
+                    {/* Mobile prospect cards */}
+                    <div className="divide-y divide-zinc-200 md:hidden dark:divide-white/5">
+                      {visibleJobs.slice(0, 120).map((job) => (
+                        <div key={job.id} className="space-y-2.5 p-4">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="break-all text-sm font-semibold text-zinc-900 dark:text-white">
+                                {job.domainName}
+                              </div>
+                              <div className="mt-0.5 text-[11px] text-zinc-500">
+                                {job.source} {job.companyName ? `· ${job.companyName}` : ""}
+                              </div>
+                            </div>
+                            <span className="shrink-0 rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-xs font-semibold text-zinc-700 dark:bg-white/10 dark:text-zinc-300">
+                              Fit {job.fitScore}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {statusBadge(job.status)}
+                            {job.targetEmail && (
+                              <span className="min-w-0 break-all text-xs text-zinc-700 dark:text-zinc-300">
+                                {job.targetEmail}
+                              </span>
+                            )}
+                            {job.emailVerificationStatus && (
+                              <span className="text-[10px] text-zinc-500">
+                                ({job.emailVerificationStatus})
+                              </span>
+                            )}
+                          </div>
+                          {job.error && (
+                            <p className="break-words text-[11px] text-red-600 dark:text-red-400">
+                              {job.error}
+                            </p>
+                          )}
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            {(job.status === "draft_ready" || job.status === "queued") && (
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(job)}
+                                className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-400"
+                              >
+                                Review Draft
+                              </button>
+                            )}
+                            {job.targetEmail && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  patchCampaign({ jobId: job.id, action: "verify_job" })
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs text-zinc-600 dark:border-white/10 dark:text-zinc-300"
+                              >
+                                <ShieldCheck className="h-3.5 w-3.5" />
+                                Verify
+                              </button>
+                            )}
+                            {job.status === "failed" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  patchCampaign({ jobId: job.id, action: "retry_job" })
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs text-zinc-600 dark:border-white/10 dark:text-zinc-300"
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                Retry
+                              </button>
+                            )}
+                            {job.targetEmail && job.status !== "bounced" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  patchCampaign({ jobId: job.id, action: "mark_bounced" })
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs text-red-600 dark:border-white/10 dark:text-red-400"
+                              >
+                                <Ban className="h-3.5 w-3.5" />
+                                Bounce
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Desktop table */}
+                    <div className="hidden overflow-x-auto md:block">
                       <table className="w-full text-left text-xs">
                         <thead className="border-b border-zinc-200 text-[11px] uppercase text-zinc-500 dark:border-white/10">
                           <tr>
@@ -785,16 +873,16 @@ function CampaignsInner() {
 
       {/* Draft Review Modal */}
       {editingJob && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-xl rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl dark:border-white/10 dark:bg-[#0f0f13]">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-zinc-900 dark:text-white">
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-xs sm:items-center">
+          <div className="my-auto max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-4 shadow-2xl sm:p-6 dark:border-white/10 dark:bg-[#0f0f13]">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="truncate text-base font-semibold text-zinc-900 dark:text-white">
                 Review Draft — {editingJob.domainName}
               </h3>
               <button
                 type="button"
                 onClick={() => setEditingJob(null)}
-                className="rounded-lg p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
+                className="shrink-0 rounded-lg p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -805,7 +893,7 @@ function CampaignsInner() {
                 <input
                   value={editEmail}
                   onChange={(e) => setEditEmail(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
                 />
               </div>
               <div>
@@ -813,7 +901,7 @@ function CampaignsInner() {
                 <input
                   value={editSubject}
                   onChange={(e) => setEditSubject(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
                 />
               </div>
               <div>
@@ -822,11 +910,11 @@ function CampaignsInner() {
                   rows={8}
                   value={editBody}
                   onChange={(e) => setEditBody(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
                 />
               </div>
             </div>
-            <div className="mt-5 flex justify-end gap-2">
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
               <button
                 type="button"
                 onClick={async () => {

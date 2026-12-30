@@ -170,11 +170,11 @@ export default function PortfolioPage() {
             {domains.length} / {maxDomains} domains · Bulk import CSV/TXT or sync live from Spaceship & Afternic.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
           {!syncAllowed ? (
             <Link
               href="/dashboard/billing"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20"
+              className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-center text-xs font-medium text-amber-800 hover:bg-amber-100 sm:col-span-1 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20"
             >
               Unlock Afternic & Spaceship Sync ($5/mo)
             </Link>
@@ -185,7 +185,7 @@ export default function PortfolioPage() {
                   type="button"
                   onClick={() => handleSync("spaceship")}
                   disabled={syncing !== null}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 sm:px-3.5 dark:border-white/10 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${syncing === "spaceship" ? "animate-spin" : ""}`} />
                   Sync Spaceship
@@ -193,7 +193,7 @@ export default function PortfolioPage() {
               ) : (
                 <Link
                   href="/dashboard/integrations"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:text-white"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-500 hover:text-zinc-900 sm:px-3.5 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:text-white"
                 >
                   Connect Spaceship
                 </Link>
@@ -204,7 +204,7 @@ export default function PortfolioPage() {
                   type="button"
                   onClick={() => handleSync("afternic")}
                   disabled={syncing !== null}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 sm:px-3.5 dark:border-white/10 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${syncing === "afternic" ? "animate-spin" : ""}`} />
                   Sync Afternic
@@ -212,7 +212,7 @@ export default function PortfolioPage() {
               ) : (
                 <Link
                   href="/dashboard/integrations"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:text-white"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-500 hover:text-zinc-900 sm:px-3.5 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:text-white"
                 >
                   Connect Afternic
                 </Link>
@@ -223,7 +223,7 @@ export default function PortfolioPage() {
           <button
             type="button"
             onClick={() => setShowBulk(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+            className="col-span-2 inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 sm:col-span-1"
           >
             <Plus className="h-3.5 w-3.5" />
             Bulk Add Domains
@@ -250,22 +250,22 @@ export default function PortfolioPage() {
 
       {/* Search & filters */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1 max-w-md">
+        <div className="relative w-full flex-1 sm:max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search domains..."
-            className="w-full rounded-lg border border-zinc-200 bg-white py-2 pl-9 pr-3 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+            className="w-full rounded-lg border border-zinc-200 bg-white py-2 pl-9 pr-3 text-base text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
           />
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto sm:flex-wrap">
           {["all", "spaceship", "afternic", "bulk", "manual"].map((s) => (
             <button
               key={s}
               type="button"
               onClick={() => setSourceFilter(s)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize ${
+              className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium capitalize ${
                 sourceFilter === s
                   ? "bg-emerald-500/15 text-emerald-500"
                   : "text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/5"
@@ -305,23 +305,14 @@ export default function PortfolioPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-zinc-200 text-xs uppercase text-zinc-500 dark:border-white/10">
-                <tr>
-                  <th className="px-5 py-3">Domain</th>
-                  <th className="px-4 py-3">Asking</th>
-                  <th className="px-4 py-3">Source</th>
-                  <th className="px-4 py-3">Expires</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-200 dark:divide-white/5">
-                {filtered.map((d) => (
-                  <tr key={d.id} className="hover:bg-zinc-50 dark:hover:bg-white/[0.02]">
-                    <td className="px-5 py-3">
-                      <div className="flex items-center gap-2 font-medium text-zinc-900 dark:text-white">
+          <>
+            {/* Mobile domain cards */}
+            <div className="divide-y divide-zinc-200 md:hidden dark:divide-white/5">
+              {filtered.map((d) => (
+                <div key={d.id} className="space-y-2.5 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5 break-all font-semibold text-zinc-900 dark:text-white">
                         {d.name}
                         {d.safetyBlocked && (
                           <span
@@ -333,21 +324,23 @@ export default function PortfolioPage() {
                           </span>
                         )}
                       </div>
-                    </td>
-                    <td className="px-4 py-3 font-medium text-emerald-600 dark:text-emerald-400">
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
+                        <span className="rounded bg-zinc-100 px-2 py-0.5 capitalize text-zinc-600 dark:bg-white/10 dark:text-zinc-300">
+                          {d.source}
+                        </span>
+                        <span>
+                          exp {d.expiresAt ? new Date(d.expiresAt).toLocaleDateString() : "—"}
+                        </span>
+                      </div>
+                    </div>
+                    <span className="shrink-0 text-sm font-semibold text-emerald-600 dark:text-emerald-400">
                       {formatCurrency(d.askingPrice)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="rounded bg-zinc-100 px-2 py-0.5 text-xs capitalize text-zinc-600 dark:bg-white/10 dark:text-zinc-300">
-                        {d.source}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-zinc-500">
-                      {d.expiresAt ? new Date(d.expiresAt).toLocaleDateString() : "—"}
-                    </td>
-                    <td className="px-4 py-3">
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <div className="flex items-center gap-1.5">
                       <span
-                        className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${
                           d.status === "active"
                             ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
                             : d.status === "delisted"
@@ -358,42 +351,124 @@ export default function PortfolioPage() {
                         {d.status}
                       </span>
                       {d.campaign && (
-                        <span className="ml-2 text-[11px] text-zinc-500">
+                        <span className="text-[11px] text-zinc-500">
                           ({d.campaign.status})
                         </span>
                       )}
-                    </td>
-                    <td className="px-5 py-3 text-right">
-                      <div className="inline-flex items-center gap-2">
-                        <Link
-                          href={`/dashboard?domain=${encodeURIComponent(d.name)}${d.askingPrice ? `&price=${d.askingPrice}` : ""}`}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-500 hover:bg-emerald-500/20"
-                        >
-                          <Send className="h-3 w-3" />
-                          Launch
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(d.id)}
-                          className="rounded p-1 text-zinc-500 hover:text-red-400"
-                          title="Delete domain"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </td>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/dashboard?domain=${encodeURIComponent(d.name)}${d.askingPrice ? `&price=${d.askingPrice}` : ""}`}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400"
+                      >
+                        <Send className="h-3 w-3" />
+                        Launch
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(d.id)}
+                        className="rounded-lg border border-zinc-200 p-1.5 text-zinc-500 hover:text-red-400 dark:border-white/10"
+                        title="Delete domain"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop table */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-zinc-200 text-xs uppercase text-zinc-500 dark:border-white/10">
+                  <tr>
+                    <th className="px-5 py-3">Domain</th>
+                    <th className="px-4 py-3">Asking</th>
+                    <th className="px-4 py-3">Source</th>
+                    <th className="px-4 py-3">Expires</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-5 py-3 text-right">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-zinc-200 dark:divide-white/5">
+                  {filtered.map((d) => (
+                    <tr key={d.id} className="hover:bg-zinc-50 dark:hover:bg-white/[0.02]">
+                      <td className="px-5 py-3">
+                        <div className="flex items-center gap-2 font-medium text-zinc-900 dark:text-white">
+                          {d.name}
+                          {d.safetyBlocked && (
+                            <span
+                              className="inline-flex items-center gap-1 rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-medium text-red-700 dark:text-red-400"
+                              title={d.safetyReason || "Trademark guard"}
+                            >
+                              <ShieldAlert className="h-3 w-3" />
+                              Guard
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 font-medium text-emerald-600 dark:text-emerald-400">
+                        {formatCurrency(d.askingPrice)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="rounded bg-zinc-100 px-2 py-0.5 text-xs capitalize text-zinc-600 dark:bg-white/10 dark:text-zinc-300">
+                          {d.source}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-zinc-500">
+                        {d.expiresAt ? new Date(d.expiresAt).toLocaleDateString() : "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${
+                            d.status === "active"
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                              : d.status === "delisted"
+                                ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                                : "bg-zinc-500/15 text-zinc-600 dark:text-zinc-400"
+                          }`}
+                        >
+                          {d.status}
+                        </span>
+                        {d.campaign && (
+                          <span className="ml-2 text-[11px] text-zinc-500">
+                            ({d.campaign.status})
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <Link
+                            href={`/dashboard?domain=${encodeURIComponent(d.name)}${d.askingPrice ? `&price=${d.askingPrice}` : ""}`}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-500 hover:bg-emerald-500/20"
+                          >
+                            <Send className="h-3 w-3" />
+                            Launch
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(d.id)}
+                            className="rounded p-1 text-zinc-500 hover:text-red-400"
+                            title="Delete domain"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 
       {/* Bulk Add Modal */}
       {showBulk && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl dark:border-white/10 dark:bg-[#0f0f13]">
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-xs sm:items-center">
+          <div className="my-auto max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-4 shadow-2xl sm:p-6 dark:border-white/10 dark:bg-[#0f0f13]">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-zinc-900 dark:text-white">
                 Bulk Add Domains
@@ -434,7 +509,7 @@ export default function PortfolioPage() {
               value={bulkText}
               onChange={(e) => setBulkText(e.target.value)}
               placeholder={"cloudpulse.com, 4900\nnextflow.io, 1800\nbrandspark.ai"}
-              className="mt-3 w-full rounded-lg border border-zinc-200 bg-zinc-50 p-3 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
+              className="mt-3 w-full rounded-lg border border-zinc-200 bg-zinc-50 p-3 font-mono text-base text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
             />
             <div className="mt-4 flex justify-end gap-2">
               <button

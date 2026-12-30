@@ -13,7 +13,7 @@ export default function LoginPage() {
   );
 
   return (
-    <div className="relative isolate flex min-h-screen flex-col items-center justify-center overflow-hidden bg-zinc-50 px-4 py-12 dark:bg-[#09090b]">
+    <div className="relative isolate flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-zinc-50 px-4 pt-16 pb-10 sm:py-12 dark:bg-[#09090b]">
       <DynamicBackground variant="hero" />
       <div className="absolute right-4 top-4 z-20">
         <ThemeToggle />

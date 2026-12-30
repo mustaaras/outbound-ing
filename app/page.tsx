@@ -75,8 +75,8 @@ export default async function LandingPage() {
       <DynamicBackground variant="hero" />
       {/* Header */}
       <header className="sticky top-0 z-40 border-b border-zinc-200 bg-white/85 backdrop-blur dark:border-white/10 dark:bg-[#09090b]/85">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link href="/">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:h-16 sm:px-6">
+          <Link href="/" className="origin-left scale-90 sm:scale-100">
             <BrandLogo />
           </Link>
           <nav className="hidden items-center gap-7 text-sm text-zinc-600 md:flex dark:text-zinc-400">
@@ -90,30 +90,30 @@ export default async function LandingPage() {
               Pricing
             </a>
           </nav>
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <ThemeToggle />
             {isSignedIn ? (
               <Link
                 href="/dashboard"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400 sm:px-4 sm:py-2 sm:text-sm"
               >
-                <LayoutDashboard className="h-4 w-4" />
+                <LayoutDashboard className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 Dashboard
               </Link>
             ) : (
               <>
                 <Link
                   href="/login"
-                  className="rounded-lg px-3.5 py-2 text-sm font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white"
+                  className="whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:text-zinc-900 sm:px-3.5 sm:py-2 sm:text-sm dark:text-zinc-300 dark:hover:text-white"
                 >
                   Sign in
                 </Link>
                 <Link
                   href="/signup"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400"
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400 sm:gap-1.5 sm:px-4 sm:py-2 sm:text-sm"
                 >
                   Start free
-                  <ArrowRight className="h-4 w-4" />
+                  <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 </Link>
               </>
             )}
@@ -122,25 +122,25 @@ export default async function LandingPage() {
       </header>
 
       {/* Hero */}
-      <section className="relative z-10 overflow-hidden border-b border-zinc-200 py-20 sm:py-28 dark:border-white/10">
+      <section className="relative z-10 overflow-hidden border-b border-zinc-200 py-14 sm:py-28 dark:border-white/10">
         <div className="relative mx-auto max-w-4xl px-4 text-center sm:px-6">
           <div className="mb-6 inline-block rounded-none border border-zinc-300 bg-white/80 px-3.5 py-1.5 text-xs font-medium tracking-wide text-zinc-700 backdrop-blur-sm dark:border-white/15 dark:bg-zinc-950/75 dark:text-zinc-200">
             Built for domain investors & brokers
           </div>
-          <h1 className="text-4xl font-bold tracking-tight text-zinc-900 sm:text-6xl dark:text-white">
+          <h1 className="text-3xl font-bold leading-[1.12] tracking-tight text-zinc-900 sm:text-6xl dark:text-white">
             Turn your domain portfolio into direct end-user sales on{" "}
             <span className="bg-gradient-to-r from-emerald-500 to-teal-500 bg-clip-text text-transparent dark:from-emerald-400 dark:to-teal-300">
               autopilot
             </span>
           </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-lg text-zinc-700 dark:text-zinc-200">
+          <p className="mx-auto mt-4 max-w-2xl text-base text-zinc-700 sm:mt-6 sm:text-lg dark:text-zinc-200">
             Bulk upload your domains or sync straight from{" "}
             <strong className="text-zinc-900 dark:text-white">Afternic</strong> and{" "}
             <strong className="text-zinc-900 dark:text-white">Spaceship SellerHub</strong>. Our
             autonomous engine finds qualified buyers, verifies their email, and
             sends human-sounding outreach from your own mailbox.
           </p>
-          <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
+          <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:mt-9 sm:flex-row">
             <Link
               href={isSignedIn ? "/dashboard" : "/signup"}
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-6 py-3.5 text-sm font-semibold text-zinc-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 sm:w-auto"
@@ -182,23 +182,23 @@ export default async function LandingPage() {
       </section>
 
       {/* Pipeline */}
-      <section id="pipeline" className="relative z-10 mx-auto max-w-6xl px-4 py-20 sm:px-6">
-        <div className="mb-12 text-center">
-          <h2 className="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">
+      <section id="pipeline" className="relative z-10 mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
+        <div className="mb-10 text-center sm:mb-12">
+          <h2 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl dark:text-white">
             Five-stage autonomous outbound pipeline
           </h2>
-          <p className="mt-3 text-zinc-600 dark:text-zinc-300">
+          <p className="mt-3 text-sm text-zinc-600 sm:text-base dark:text-zinc-300">
             Set your domains once. Let the worker handle discovery, verification,
             pacing, follow-ups, and reply detection.
           </p>
         </div>
-        <div className="grid gap-4 md:grid-cols-5">
+        <div className="grid gap-3.5 sm:gap-4 md:grid-cols-5">
           {PIPELINE.map((item) => {
             const Icon = item.icon;
             return (
               <div
                 key={item.step}
-                className="rounded-2xl border border-zinc-200 bg-white/92 p-5 shadow-xs backdrop-blur-lg dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none"
+                className="rounded-2xl border border-zinc-200 bg-white/92 p-4 shadow-xs backdrop-blur-lg sm:p-5 dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none"
               >
                 <div className="mb-4 flex items-center justify-between">
                   <span className="rounded-lg bg-emerald-500/10 p-2 text-emerald-600 dark:text-emerald-400">
@@ -219,7 +219,7 @@ export default async function LandingPage() {
           })}
         </div>
 
-        <div className="mt-10 rounded-2xl border border-zinc-200 bg-white/92 p-6 shadow-xs backdrop-blur-lg dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
+        <div className="mt-8 rounded-2xl border border-zinc-200 bg-white/92 p-4 shadow-xs backdrop-blur-lg sm:mt-10 sm:p-6 dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
           <p className="mb-4 text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
             8 live buyer discovery scopes
           </p>
@@ -239,10 +239,10 @@ export default async function LandingPage() {
       {/* Integrations */}
       <section
         id="integrations"
-        className="relative z-10 border-y border-zinc-200 bg-zinc-100/55 py-20 backdrop-blur-[2px] dark:border-white/10 dark:bg-white/[0.015]"
+        className="relative z-10 border-y border-zinc-200 bg-zinc-100/55 py-14 backdrop-blur-[2px] sm:py-20 dark:border-white/10 dark:bg-white/[0.015]"
       >
-        <div className="mx-auto grid max-w-6xl gap-6 px-4 sm:px-6 md:grid-cols-3">
-          <div className="rounded-2xl border border-zinc-200 bg-white/92 p-6 shadow-xs backdrop-blur-lg dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
+        <div className="mx-auto grid max-w-6xl gap-4 px-4 sm:gap-6 sm:px-6 md:grid-cols-3">
+          <div className="rounded-2xl border border-zinc-200 bg-white/92 p-5 shadow-xs backdrop-blur-lg sm:p-6 dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
             <Globe className="h-7 w-7 text-emerald-500 dark:text-emerald-400" />
             <h3 className="mt-4 text-lg font-semibold text-zinc-900 dark:text-white">
               Spaceship SellerHub API
@@ -253,7 +253,7 @@ export default async function LandingPage() {
               auto-pause instantly.
             </p>
           </div>
-          <div className="rounded-2xl border border-zinc-200 bg-white/92 p-6 shadow-xs backdrop-blur-lg dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
+          <div className="rounded-2xl border border-zinc-200 bg-white/92 p-5 shadow-xs backdrop-blur-lg sm:p-6 dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
             <RefreshCw className="h-7 w-7 text-amber-500 dark:text-amber-400" />
             <h3 className="mt-4 text-lg font-semibold text-zinc-900 dark:text-white">
               Afternic v3 Portfolio Sync
@@ -264,7 +264,7 @@ export default async function LandingPage() {
               CSV/TXT upload.
             </p>
           </div>
-          <div className="rounded-2xl border border-zinc-200 bg-white/92 p-6 shadow-xs backdrop-blur-lg dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
+          <div className="rounded-2xl border border-zinc-200 bg-white/92 p-5 shadow-xs backdrop-blur-lg sm:p-6 dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none">
             <Lock className="h-7 w-7 text-teal-600 dark:text-teal-400" />
             <h3 className="mt-4 text-lg font-semibold text-zinc-900 dark:text-white">
               Your Own Mailboxes
@@ -279,22 +279,22 @@ export default async function LandingPage() {
       </section>
 
       {/* Pricing */}
-      <section id="pricing" className="relative z-10 mx-auto max-w-6xl px-4 py-20 sm:px-6">
-        <div className="mb-12 text-center">
-          <h2 className="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">
+      <section id="pricing" className="relative z-10 mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
+        <div className="mb-10 text-center sm:mb-12">
+          <h2 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl dark:text-white">
             Simple, flat pricing
           </h2>
-          <p className="mt-3 text-zinc-600 dark:text-zinc-300">
+          <p className="mt-3 text-sm text-zinc-600 sm:text-base dark:text-zinc-300">
             Zero sales commissions. Keep 100% of every domain deal you close.
           </p>
         </div>
-        <div className="grid gap-6 md:grid-cols-3">
+        <div className="grid gap-4 sm:gap-6 md:grid-cols-3">
           {planList.map((plan) => {
             const featured = plan.id === "starter";
             return (
               <div
                 key={plan.id}
-                className={`flex flex-col rounded-2xl border p-7 backdrop-blur-lg ${
+                className={`flex flex-col rounded-2xl border p-5 backdrop-blur-lg sm:p-7 ${
                   featured
                     ? "border-emerald-500/50 bg-emerald-50/92 dark:bg-emerald-950/70"
                     : "border-zinc-200 bg-white/92 shadow-xs dark:border-white/10 dark:bg-[#0c0c10]/88 dark:shadow-none"

@@ -84,7 +84,7 @@ function ResetFormInner() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="••••••••"
-          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
+          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-base text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
         />
       </div>
       <div>
@@ -98,7 +98,7 @@ function ResetFormInner() {
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
           placeholder="••••••••"
-          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
+          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-base text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-500"
         />
       </div>
       <button
@@ -118,7 +118,7 @@ function ResetFormInner() {
 
 export default function ResetPasswordPage() {
   return (
-    <div className="relative isolate flex min-h-screen flex-col items-center justify-center overflow-hidden bg-zinc-50 px-4 py-12 dark:bg-[#09090b]">
+    <div className="relative isolate flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-zinc-50 px-4 pt-16 pb-10 sm:py-12 dark:bg-[#09090b]">
       <DynamicBackground variant="hero" />
       <div className="absolute right-4 top-4 z-20">
         <ThemeToggle />
@@ -136,7 +136,7 @@ export default function ResetPasswordPage() {
           </p>
         </div>
 
-        <div className="mt-8 rounded-2xl border border-zinc-200 bg-white p-7 shadow-xl shadow-zinc-200/50 dark:border-white/10 dark:bg-[#0f0f13] dark:shadow-none">
+        <div className="mt-8 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xl shadow-zinc-200/50 sm:p-7 dark:border-white/10 dark:bg-[#0f0f13] dark:shadow-none">
           <Suspense
             fallback={
               <div className="flex justify-center py-8">

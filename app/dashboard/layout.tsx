@@ -34,7 +34,7 @@ export default async function DashboardLayout({
   );
 
   return (
-    <div className="relative isolate min-h-screen bg-zinc-50 dark:bg-[#0b0b0e]">
+    <div className="relative isolate min-h-dvh overflow-x-clip bg-zinc-50 dark:bg-[#0b0b0e]">
       <DynamicBackground variant="subtle" />
       <DashboardSidebar
         userEmail={user.email}
@@ -44,7 +44,7 @@ export default async function DashboardLayout({
         dailyCap={dailyCap}
       />
       <main className="relative lg:ml-64">
-        <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 pt-5 pb-24 sm:px-6 lg:px-8 lg:py-6">
           {children}
         </div>
       </main>
