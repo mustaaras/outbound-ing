@@ -64,6 +64,7 @@ export async function GET() {
       optOuts,
       totalOptOuts,
       digestOptedInCount,
+      totalSupportTickets,
       openSupportTickets,
       unreadSupportTickets,
     ] = await Promise.all([
@@ -158,6 +159,7 @@ export async function GET() {
       }),
       db.optOut.count(),
       db.user.count({ where: { weeklyDigestEnabled: true } }),
+      db.supportTicket.count().catch(() => 0),
       db.supportTicket
         .count({ where: { status: { in: ["open", "answered"] } } })
         .catch(() => 0),
@@ -257,6 +259,7 @@ export async function GET() {
         bounceRate,
         totalOptOuts,
         digestOptedInCount,
+        totalSupportTickets,
         openSupportTickets,
         unreadSupportTickets,
       },

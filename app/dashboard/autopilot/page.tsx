@@ -28,14 +28,14 @@ import {
 } from "@/lib/outbound/strategies";
 
 const ALL_SCOPES = [
-  { id: "taken_tlds", label: "Taken TLDs" },
-  { id: "crt_variants", label: "crt.sh Certs" },
-  { id: "github", label: "GitHub" },
-  { id: "hackernews", label: "Hacker News" },
-  { id: "appstore", label: "App Store" },
-  { id: "software_dirs", label: "Directories" },
-  { id: "local_biz", label: "Local Biz" },
-  { id: "web_keywords", label: "Web Search" },
+  { id: "taken_tlds", label: "Taken TLDs", title: "Exact TLD matches plus hyphenated and plural/singular DNS variants" },
+  { id: "crt_variants", label: "Certs & Scans", title: "crt.sh SSL logs, Common Crawl, URLScan.io, Wayback Machine CDX, and prefix/suffix DNS" },
+  { id: "github", label: "GitHub", title: "GitHub repos & owner profiles, npm, PyPI, Crates.io, RubyGems, and NuGet" },
+  { id: "hackernews", label: "HN & YC", title: "Hacker News Show HN & stories, plus Y Combinator funded startups directory" },
+  { id: "appstore", label: "Apps & Podcasts", title: "Apple App Store apps and Apple Podcasts with custom feed domains" },
+  { id: "software_dirs", label: "Directories", title: "WordPress plugins & themes, Firefox Add-ons, VS Code Marketplace, and Reddit startup communities" },
+  { id: "local_biz", label: "Local & SEC", title: "OpenStreetMap businesses and SEC EDGAR Form D funded startup filings" },
+  { id: "web_keywords", label: "Web Search", title: "DuckDuckGo, Brave (optional key), Dev.to external blogs, Wikidata, and GLEIF corporate registry" },
 ];
 
 export default function AutopilotPage() {
@@ -482,6 +482,7 @@ export default function AutopilotPage() {
                 <button
                   key={s.id}
                   type="button"
+                  title={s.title}
                   onClick={() => toggleScope(s.id)}
                   className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
                     on

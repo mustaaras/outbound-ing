@@ -14,6 +14,7 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
+import type { AdminSupportTicket } from "@/lib/support-admin";
 import {
   AdminConsoleIcon,
   AutopilotOrbIcon,
@@ -44,6 +45,7 @@ interface AdminData {
     bounceRate: number;
     totalOptOuts: number;
     digestOptedInCount: number;
+    totalSupportTickets?: number;
     openSupportTickets?: number;
     unreadSupportTickets?: number;
   };
@@ -116,36 +118,6 @@ interface AdminData {
 
 type Tab = "overview" | "support" | "users" | "events" | "suppression";
 
-interface AdminSupportMessage {
-  id: string;
-  senderRole: "user" | "admin" | string;
-  senderEmail: string;
-  senderName: string | null;
-  body: string;
-  createdAt: string;
-}
-
-interface AdminSupportTicket {
-  id: string;
-  shortId: string;
-  subject: string;
-  category: string;
-  status: "open" | "answered" | "closed" | string;
-  userHasUnread: boolean;
-  adminHasUnread: boolean;
-  lastMessageAt: string;
-  createdAt: string;
-  updatedAt: string;
-  user: {
-    id: string;
-    email: string;
-    name: string | null;
-    effectivePlan: string;
-    effectivePlanName: string;
-  };
-  messages: AdminSupportMessage[];
-}
-
 function supportStatusPill(status: string): string {
   if (status === "answered") {
     return "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400";
@@ -196,9 +168,13 @@ function HealthBadge({ ok, label }: { ok: boolean; label?: string }) {
 export function AdminPortalClient({
   adminEmail,
   adminId,
+  initialSupportTickets = [],
+  initialSupportError = null,
 }: {
   adminEmail: string;
   adminId: string;
+  initialSupportTickets?: AdminSupportTicket[];
+  initialSupportError?: string | null;
 }) {
   const [tab, setTab] = useState<Tab>("overview");
   const [data, setData] = useState<AdminData | null>(null);
@@ -219,13 +195,18 @@ export function AdminPortalClient({
 
   // Support Desk state
   const [supportTickets, setSupportTickets] = useState<AdminSupportTicket[]>(
-    []
+    initialSupportTickets
+  );
+  const [supportError, setSupportError] = useState<string | null>(
+    initialSupportError
   );
   const [supportFilter, setSupportFilter] = useState<
     "all" | "unread" | "open" | "answered" | "closed"
   >("all");
   const [supportSearch, setSupportSearch] = useState("");
-  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(
+    initialSupportTickets[0]?.id ?? null
+  );
   const [adminReplyBody, setAdminReplyBody] = useState("");
   const [closeAfterReply, setCloseAfterReply] = useState(false);
   const [sendingSupportReply, setSendingSupportReply] = useState(false);
@@ -253,9 +234,12 @@ export function AdminPortalClient({
 
   const load = useCallback(async () => {
     try {
-      const [adminRes, supportRes] = await Promise.all([
+      const [adminRes, supportFetchResult] = await Promise.all([
         fetch("/api/admin", { cache: "no-store" }),
-        fetch("/api/admin/support", { cache: "no-store" }),
+        fetch("/api/admin/support", { cache: "no-store" }).then(
+          (res) => ({ ok: true as const, res }),
+          (err: unknown) => ({ ok: false as const, err })
+        ),
       ]);
       if (!adminRes.ok) {
         const body = await adminRes.json().catch(() => ({}));
@@ -263,10 +247,17 @@ export function AdminPortalClient({
       }
       setData(await adminRes.json());
 
-      if (supportRes.ok) {
-        const supportData = await supportRes.json();
+      if (!supportFetchResult.ok) {
+        const msg =
+          supportFetchResult.err instanceof Error
+            ? supportFetchResult.err.message
+            : "Network error";
+        setSupportError(`Failed to load support tickets: ${msg}`);
+      } else if (supportFetchResult.res.ok) {
+        const supportData = await supportFetchResult.res.json();
         const rows: AdminSupportTicket[] = supportData.tickets || [];
         setSupportTickets(rows);
+        setSupportError(null);
         if (!appliedSupportParamRef.current) {
           appliedSupportParamRef.current = true;
           const targetId = initialSupportTicketRef.current;
@@ -274,10 +265,25 @@ export function AdminPortalClient({
             setSelectedTicketId(targetId);
             const match = rows.find((t) => t.id === targetId);
             if (match?.adminHasUnread) void markAdminTicketRead(match.id);
-          } else if (rows.length > 0) {
-            setSelectedTicketId(rows[0].id);
+          } else {
+            setSelectedTicketId((prev) =>
+              prev && rows.some((t) => t.id === prev)
+                ? prev
+                : (rows[0]?.id ?? null)
+            );
           }
+        } else {
+          setSelectedTicketId((prev) =>
+            prev && rows.some((t) => t.id === prev)
+              ? prev
+              : (rows[0]?.id ?? null)
+          );
         }
+      } else {
+        const body = await supportFetchResult.res.json().catch(() => ({}));
+        setSupportError(
+          `Failed to load support tickets (HTTP ${supportFetchResult.res.status}): ${body?.error || "Unknown error"}`
+        );
       }
     } catch (err: unknown) {
       setNotice({
@@ -497,7 +503,7 @@ export function AdminPortalClient({
             { id: "overview", label: "Overview & Health" },
             {
               id: "support",
-              label: `Support (${supportTickets.filter((t) => t.status !== "closed").length})`,
+              label: `Support (${supportTickets.length})`,
               badge: supportTickets.filter((t) => t.adminHasUnread).length,
             },
             { id: "users", label: `Users (${data.kpis.totalUsers})` },
@@ -735,6 +741,62 @@ export function AdminPortalClient({
             </div>
           </div>
 
+          {/* Support Desk */}
+          <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-white/10 dark:bg-[#111115]">
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              <div className="flex items-start gap-3">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 dark:border-white/10 dark:bg-white/[0.04]">
+                  <SupportDeskIcon className="h-5 w-5" />
+                </span>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">
+                      Support Desk
+                    </h2>
+                    {supportTickets.filter((t) => t.adminHasUnread).length > 0 ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                        {supportTickets.filter((t) => t.adminHasUnread).length} unread
+                      </span>
+                    ) : (
+                      <HealthBadge
+                        ok={!supportError}
+                        label={supportError ? "Error" : "Up to date"}
+                      />
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                    {supportTickets.length} total ticket
+                    {supportTickets.length === 1 ? "" : "s"} ·{" "}
+                    {
+                      supportTickets.filter(
+                        (t) => t.status === "open" || t.status === "answered"
+                      ).length
+                    }{" "}
+                    open/answered ·{" "}
+                    {supportTickets.filter((t) => t.status === "closed").length}{" "}
+                    closed
+                    {supportTickets.filter((t) => t.adminHasUnread).length > 0
+                      ? ` · ${supportTickets.filter((t) => t.adminHasUnread).length} awaiting reply`
+                      : ""}
+                  </p>
+                  {supportError && (
+                    <p className="mt-1 text-xs font-medium text-red-600 dark:text-red-400">
+                      {supportError}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTab("support")}
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-white/10 dark:text-zinc-200 dark:hover:bg-white/5"
+              >
+                Open Support Inbox
+              </button>
+            </div>
+          </div>
+
           {/* System Readiness */}
           <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-white/10 dark:bg-[#111115]">
             <div className="mb-4 flex items-center gap-2">
@@ -822,10 +884,30 @@ export function AdminPortalClient({
 
           return (
             <div className="space-y-4">
+              {supportError && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-400">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                    <span>{supportError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void load()}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-red-500/30 bg-white/80 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-white dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-950/60"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Retry
+                  </button>
+                </div>
+              )}
+
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="relative flex-1 sm:max-w-sm">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
                   <input
+                    type="search"
+                    name="support-ticket-search"
+                    autoComplete="off"
                     value={supportSearch}
                     onChange={(e) => setSupportSearch(e.target.value)}
                     placeholder="Search email, subject, or #ID..."
@@ -881,6 +963,18 @@ export function AdminPortalClient({
                           ? "No support tickets yet"
                           : "No tickets match your filter"}
                       </p>
+                      {supportTickets.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSupportFilter("all");
+                            setSupportSearch("");
+                          }}
+                          className="mt-3 inline-flex items-center rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/5"
+                        >
+                          Reset filters
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <div className="divide-y divide-zinc-200 dark:divide-white/5">

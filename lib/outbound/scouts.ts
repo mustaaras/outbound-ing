@@ -7,12 +7,17 @@ export type ProspectSource =
     | 'crt_variants'
     | 'dns_variants'
     | 'common_crawl'
+    | 'urlscan'
+    | 'wayback'
     | 'github'
     | 'hackernews'
+    | 'yc_startups'
     | 'npm_pypi'
     | 'appstore'
+    | 'podcasts'
     | 'software_dirs'
     | 'openstreetmap'
+    | 'sec_form_d'
     | 'web_keywords'
     | 'corporate';
 
@@ -118,6 +123,16 @@ const BLOCKED_ROOT_DOMAINS = new Set([
     'name.com', 'gandi.net', 'hover.com', 'networksolutions.com', 'bluehost.com', 'hostgator.com',
     'hostinger.com', 'ionos.com', 'ovh.com', 'hetzner.com', 'digitalocean.com', 'linode.com',
     'domainliq.com', 'httpslabs.com', 'outbound.ing', 'escrow.com',
+    // Package, extension & blog hosts
+    'packagist.org', 'nuget.org', 'visualstudio.com', 'dev.to', 'hashnode.dev',
+    'hashnode.com', 'urlscan.io', 'sec.gov',
+    // Podcast hosting platforms
+    'anchor.fm', 'buzzsprout.com', 'libsyn.com', 'podbean.com', 'megaphone.fm',
+    'simplecast.com', 'transistor.fm', 'spreaker.com', 'captivate.fm', 'acast.com',
+    'omny.fm', 'soundcloud.com', 'spotify.com', 'audioboom.com', 'blubrry.com',
+    'castos.com', 'fireside.fm', 'pinecast.com', 'redcircle.com', 'rss.com',
+    'feedburner.com', 'art19.com', 'podomatic.com', 'zencast.fm', 'podigee.io',
+    'pod.co', 'stitcher.com', 'iheart.com', 'tunein.com', 'overcast.fm', 'pocketcasts.com',
     // Press / news aggregators
     'techcrunch.com', 'theverge.com', 'wired.com', 'forbes.com', 'bloomberg.com', 'reuters.com',
     'wsj.com', 'nytimes.com', 'bbc.com', 'bbc.co.uk', 'cnn.com', 'theguardian.com',
@@ -126,16 +141,23 @@ const BLOCKED_ROOT_DOMAINS = new Set([
     'example.com', 'example.org', 'example.net', 'localhost', 'invalid',
 ]);
 
+const OUTBOUND_USER_AGENT = 'OutboundIng-Discovery/1.0 (+https://outbound.ing; support@outbound.ing)';
+
 const SOURCE_PRIORITY: Record<ProspectSource, number> = {
     taken_tlds: 100,
     crt_variants: 90,
     dns_variants: 88,
+    urlscan: 87,
     common_crawl: 85,
+    wayback: 82,
+    yc_startups: 78,
     appstore: 75,
+    sec_form_d: 74,
     software_dirs: 72,
     github: 70,
     hackernews: 68,
     npm_pypi: 65,
+    podcasts: 63,
     openstreetmap: 62,
     corporate: 60,
     web_keywords: 50,
@@ -204,7 +226,7 @@ async function fetchJsonWithTimeout<T>(
         const res = await fetch(url, {
             signal: controller.signal,
             headers: {
-                'User-Agent': 'DomainLiq-Outbound-Agent/1.0 (+https://domainliq.com)',
+                'User-Agent': OUTBOUND_USER_AGENT,
                 Accept: 'application/json',
                 ...headers,
             },
@@ -386,7 +408,7 @@ async function scoutCrtAndDnsVariants(analysis: DomainAnalysis, onLog: ScoutLogF
         return [];
     }
 
-    await onLog('info', 'crt_variants', `Querying crt.sh SSL logs, Common Crawl & 10-TLD prefix/suffix domains for "${base}"...`);
+    await onLog('info', 'crt_variants', `Querying crt.sh SSL logs, Common Crawl, URLScan.io, Wayback CDX & 10-TLD prefix/suffix domains for "${base}"...`);
     const found = new Map<string, DiscoveredProspect>();
 
     // A) crt.sh Certificate Transparency
@@ -464,7 +486,79 @@ async function scoutCrtAndDnsVariants(analysis: DomainAnalysis, onLog: ScoutLogF
         }
     })();
 
-    // C) Parallel DNS probing for common startup prefix/suffix workarounds across 10 TLDs
+    // C) URLScan.io public search (free, no key)
+    const urlscanTask = (async () => {
+        if (base.length < 4) return;
+        const data = await fetchJsonWithTimeout<{
+            results?: Array<{
+                page?: { domain?: string; url?: string; title?: string };
+                task?: { url?: string };
+            }>;
+        }>(
+            `https://urlscan.io/api/v1/search/?q=${encodeURIComponent(`page.domain:*${base}*`)}&size=30`,
+            8000,
+        );
+        if (!Array.isArray(data?.results)) return;
+
+        const maxRootLabelLen = base.length + 14;
+        let added = 0;
+        for (const item of data.results) {
+            if (added >= 25) break;
+            const rawUrl = item.page?.url || item.task?.url;
+            const root = extractRootDomain(item.page?.domain || rawUrl);
+            if (!root || root === analysis.sellDomain) continue;
+            const rootLabel = root.split('.')[0] || '';
+            if (!rootLabel.includes(base) || rootLabel === base) continue;
+            if (rootLabel.length > maxRootLabelLen) continue;
+            if (!found.has(root)) {
+                found.set(root, {
+                    domainName: root,
+                    source: 'urlscan',
+                    sourceUrl: rawUrl,
+                    sourceNote: `Live site on URLScan.io containing "${base}"`,
+                    companySummary: item.page?.title?.replace(/\s+/g, ' ').trim().slice(0, 220) || undefined,
+                    angle: 'workaround_upgrade',
+                    baseScore: 70,
+                });
+                added++;
+            }
+        }
+    })();
+
+    // D) Wayback Machine CDX API (free, no key)
+    const waybackTask = (async () => {
+        if (base.length < 4) return;
+        const data = await fetchJsonWithTimeout<string[][]>(
+            `https://web.archive.org/cdx/search/cdx?url=${encodeURIComponent(`${base}*`)}&output=json&fl=original&collapse=urlkey&limit=40&filter=statuscode:200`,
+            8000,
+        );
+        if (!Array.isArray(data) || data.length <= 1) return;
+
+        const maxRootLabelLen = base.length + 14;
+        let added = 0;
+        for (let i = 1; i < data.length && added < 20; i++) {
+            const origUrl = data[i]?.[0];
+            if (!origUrl) continue;
+            const root = extractRootDomain(origUrl);
+            if (!root || root === analysis.sellDomain) continue;
+            const rootLabel = root.split('.')[0] || '';
+            if (!rootLabel.includes(base) || rootLabel === base) continue;
+            if (rootLabel.length > maxRootLabelLen) continue;
+            if (!found.has(root)) {
+                found.set(root, {
+                    domainName: root,
+                    source: 'wayback',
+                    sourceUrl: origUrl,
+                    sourceNote: `Archived active site in Wayback Machine containing "${base}"`,
+                    angle: 'workaround_upgrade',
+                    baseScore: 63,
+                });
+                added++;
+            }
+        }
+    })();
+
+    // E) Parallel DNS probing for common startup prefix/suffix workarounds across 10 TLDs
     const dnsTask = (async () => {
         const resolver = new dns.Resolver({ timeout: 1200, tries: 1 });
         resolver.setServers(['1.1.1.1', '8.8.8.8', '9.9.9.9']);
@@ -502,9 +596,9 @@ async function scoutCrtAndDnsVariants(analysis: DomainAnalysis, onLog: ScoutLogF
         await Promise.all(workers);
     })();
 
-    await Promise.allSettled([crtTask, ccTask, dnsTask]);
+    await Promise.allSettled([crtTask, ccTask, urlscanTask, waybackTask, dnsTask]);
     const list = Array.from(found.values());
-    await onLog('success', 'crt_variants', `Found ${list.length} SSL/Common Crawl/DNS workaround candidates.`);
+    await onLog('success', 'crt_variants', `Found ${list.length} SSL/Common Crawl/URLScan/Wayback/DNS workaround candidates.`);
     return list;
 }
 
@@ -513,7 +607,7 @@ async function scoutCrtAndDnsVariants(analysis: DomainAnalysis, onLog: ScoutLogF
 // ---------------------------------------------------------------------------
 async function scoutGithubAndNpm(analysis: DomainAnalysis, onLog: ScoutLogFn): Promise<DiscoveredProspect[]> {
     const query = analysis.spacedPhrase || analysis.baseName;
-    await onLog('info', 'github', `Searching GitHub (with owner profiles), npm, PyPI & Crates.io for "${query}"...`);
+    await onLog('info', 'github', `Searching GitHub (with owner profiles), npm, PyPI, Crates.io, RubyGems & NuGet for "${query}"...`);
     const found = new Map<string, DiscoveredProspect>();
 
     const ghHeaders: Record<string, string> = { Accept: 'application/vnd.github+json' };
@@ -724,21 +818,156 @@ async function scoutGithubAndNpm(analysis: DomainAnalysis, onLog: ScoutLogFn): P
         }),
     );
 
-    await Promise.allSettled([ghTask, npmTask, cratesTask, pypiTask]);
+    // RubyGems packages (free, no key)
+    const rubyGemsTask = (async () => {
+        const data = await fetchJsonWithTimeout<Array<{
+            name?: string;
+            info?: string;
+            homepage_uri?: string;
+            documentation_uri?: string;
+            project_uri?: string;
+        }>>(
+            `https://rubygems.org/api/v1/search.json?query=${encodeURIComponent(query)}&page=1`,
+            7000,
+        );
+        if (!Array.isArray(data)) return;
+        for (const gem of data.slice(0, 12)) {
+            const root = extractRootDomain(gem.homepage_uri || gem.documentation_uri);
+            if (!root || root === analysis.sellDomain || found.has(root)) continue;
+            const gemName = (gem.name || '').toLowerCase();
+            const isExact = gemName === analysis.baseName || root.split('.')[0] === analysis.baseName;
+            found.set(root, {
+                domainName: root,
+                source: 'npm_pypi',
+                sourceUrl: gem.project_uri || (gem.name ? `https://rubygems.org/gems/${encodeURIComponent(gem.name)}` : undefined),
+                sourceNote: `RubyGem "${gem.name}"`,
+                companyName: gem.name || undefined,
+                companySummary: gem.info ? gem.info.replace(/\s+/g, ' ').trim().slice(0, 220) : undefined,
+                angle: 'product_match',
+                baseScore: isExact ? 65 : 58,
+            });
+        }
+    })();
+
+    // NuGet .NET packages (free, no key)
+    const nugetTask = (async () => {
+        const data = await fetchJsonWithTimeout<{
+            data?: Array<{
+                id?: string;
+                title?: string;
+                description?: string;
+                projectUrl?: string;
+                authors?: string[];
+            }>;
+        }>(
+            `https://azuresearch-usnc.nuget.org/query?q=${encodeURIComponent(query)}&take=10`,
+            7000,
+        );
+        if (!Array.isArray(data?.data)) return;
+        for (const pkg of data.data) {
+            const root = extractRootDomain(pkg.projectUrl);
+            if (!root || root === analysis.sellDomain || found.has(root)) continue;
+            const pkgId = (pkg.id || '').toLowerCase();
+            const isExact = pkgId === analysis.baseName || root.split('.')[0] === analysis.baseName;
+            found.set(root, {
+                domainName: root,
+                source: 'npm_pypi',
+                sourceUrl: pkg.id ? `https://www.nuget.org/packages/${encodeURIComponent(pkg.id)}` : undefined,
+                sourceNote: `NuGet package "${pkg.id}"`,
+                companyName: (Array.isArray(pkg.authors) && pkg.authors[0]) || pkg.title || pkg.id || undefined,
+                companySummary: pkg.description ? pkg.description.replace(/\s+/g, ' ').trim().slice(0, 220) : undefined,
+                angle: 'product_match',
+                baseScore: isExact ? 65 : 58,
+            });
+        }
+    })();
+
+    await Promise.allSettled([ghTask, npmTask, cratesTask, pypiTask, rubyGemsTask, nugetTask]);
     const list = Array.from(found.values());
-    await onLog('success', 'github', `Found ${list.length} active project domains from GitHub, npm, PyPI & Crates.io.`);
+    await onLog('success', 'github', `Found ${list.length} active project domains from GitHub, npm, PyPI, Crates.io, RubyGems & NuGet.`);
     return list;
 }
 
 // ---------------------------------------------------------------------------
-// Scout 4: Hacker News (Show HN) via Algolia Free API
+// Scout 4: Hacker News (Show HN + Stories) & Y Combinator Startups Directory
 // ---------------------------------------------------------------------------
+interface YcCompanySlim {
+    name: string;
+    slug: string;
+    website: string;
+    rootDomain: string;
+    oneLiner: string;
+    batch: string;
+    status: string;
+    nameNorm: string;
+    searchBlob: string;
+}
+
+let cachedYcCompanies: { data: YcCompanySlim[]; expiresAt: number } | null = null;
+let ycFetchInFlight: Promise<YcCompanySlim[]> | null = null;
+
+async function getYcCompanies(): Promise<YcCompanySlim[]> {
+    if (cachedYcCompanies && Date.now() < cachedYcCompanies.expiresAt) {
+        return cachedYcCompanies.data;
+    }
+    if (ycFetchInFlight) return ycFetchInFlight;
+
+    ycFetchInFlight = (async () => {
+        try {
+            const raw = await fetchJsonWithTimeout<Array<{
+                name?: string;
+                slug?: string;
+                website?: string;
+                one_liner?: string;
+                long_description?: string;
+                batch?: string;
+                status?: string;
+                industries?: string[];
+            }>>(
+                'https://yc-oss.github.io/api/companies/all.json',
+                10000,
+            );
+            if (!Array.isArray(raw)) return [];
+
+            const slim: YcCompanySlim[] = [];
+            for (const c of raw) {
+                const status = (c.status || '').trim();
+                if (status.toLowerCase() === 'inactive') continue;
+                const rootDomain = extractRootDomain(c.website);
+                if (!rootDomain) continue;
+                const name = (c.name || '').trim();
+                const slug = (c.slug || '').trim();
+                const oneLiner = (c.one_liner || '').replace(/\s+/g, ' ').trim();
+                const nameNorm = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+                const searchBlob = `${name} ${oneLiner} ${Array.isArray(c.industries) ? c.industries.join(' ') : ''}`.toLowerCase();
+                slim.push({
+                    name,
+                    slug,
+                    website: c.website || '',
+                    rootDomain,
+                    oneLiner,
+                    batch: (c.batch || '').trim(),
+                    status: status || 'Active',
+                    nameNorm,
+                    searchBlob,
+                });
+            }
+            cachedYcCompanies = { data: slim, expiresAt: Date.now() + 12 * 60 * 60 * 1000 };
+            return slim;
+        } finally {
+            ycFetchInFlight = null;
+        }
+    })();
+
+    return ycFetchInFlight;
+}
+
 async function scoutHackerNews(analysis: DomainAnalysis, onLog: ScoutLogFn): Promise<DiscoveredProspect[]> {
     const queries = Array.from(new Set([analysis.spacedPhrase, analysis.baseName].filter(q => q && q.length >= 2)));
-    await onLog('info', 'hackernews', `Searching Show HN launches for ${queries.map(q => `"${q}"`).join(', ')}...`);
+    await onLog('info', 'hackernews', `Searching HN launches/stories & Y Combinator startups for ${queries.map(q => `"${q}"`).join(', ')}...`);
     const found = new Map<string, DiscoveredProspect>();
 
-    await Promise.allSettled(
+    const showHnTask = Promise.allSettled(
         queries.map(async (q) => {
             const data = await fetchJsonWithTimeout<{
                 hits?: Array<{
@@ -773,53 +1002,170 @@ async function scoutHackerNews(analysis: DomainAnalysis, onLog: ScoutLogFn): Pro
         }),
     );
 
+    const hnStoryTask = (async () => {
+        if (!queries[0]) return;
+        const data = await fetchJsonWithTimeout<{
+            hits?: Array<{
+                objectID?: string;
+                title?: string;
+                url?: string;
+                points?: number;
+            }>;
+        }>(
+            `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(queries[0])}&tags=story&numericFilters=points%3E5&hitsPerPage=15`,
+            8000,
+        );
+        if (!Array.isArray(data?.hits)) return;
+
+        for (const hit of data.hits) {
+            const root = extractRootDomain(hit.url);
+            if (!root || root === analysis.sellDomain || found.has(root)) continue;
+            const cleanTitle = (hit.title || '').trim();
+            found.set(root, {
+                domainName: root,
+                source: 'hackernews',
+                sourceUrl: hit.objectID ? `https://news.ycombinator.com/item?id=${hit.objectID}` : undefined,
+                sourceNote: `HN launch/story (${hit.points || 0} pts)`,
+                companyName: cleanTitle.split(/[–—:-]/)[0]?.trim().slice(0, 60) || undefined,
+                companySummary: cleanTitle.slice(0, 220) || undefined,
+                angle: 'product_match',
+                baseScore: 55,
+            });
+        }
+    })();
+
+    const ycTask = (async () => {
+        const companies = await getYcCompanies();
+        if (companies.length === 0) return;
+
+        const base = analysis.baseName.toLowerCase();
+        const phraseLower = (analysis.spacedPhrase || analysis.baseName).toLowerCase().trim();
+        const sigTokens = analysis.tokens.map(t => t.toLowerCase()).filter(t => t.length >= 3);
+
+        const matches: Array<{ company: YcCompanySlim; score: number; angle: ProspectAngle }> = [];
+        for (const c of companies) {
+            if (c.rootDomain === analysis.sellDomain) continue;
+            const rootLabel = c.rootDomain.split('.')[0] || '';
+            const isExactOrBrand =
+                c.nameNorm === base ||
+                rootLabel === base ||
+                (base.length >= 4 && (c.nameNorm.includes(base) || rootLabel.includes(base)));
+            if (isExactOrBrand) {
+                matches.push({ company: c, score: 76, angle: 'product_match' });
+                continue;
+            }
+            const isPhraseMatch = phraseLower.length >= 4 && c.searchBlob.includes(phraseLower);
+            const isTokenMatch = sigTokens.length >= 2 && sigTokens.every(tok => c.searchBlob.includes(tok));
+            if (isPhraseMatch || isTokenMatch) {
+                matches.push({ company: c, score: 65, angle: 'keyword_match' });
+            }
+        }
+
+        matches.sort((a, b) => b.score - a.score);
+        for (const m of matches.slice(0, 15)) {
+            const c = m.company;
+            if (found.has(c.rootDomain)) continue;
+            found.set(c.rootDomain, {
+                domainName: c.rootDomain,
+                source: 'yc_startups',
+                sourceUrl: c.slug ? `https://www.ycombinator.com/companies/${encodeURIComponent(c.slug)}` : undefined,
+                sourceNote: `YC ${c.batch || 'funded'} startup (${c.status || 'Active'})`,
+                companyName: c.name || undefined,
+                companySummary: c.oneLiner ? c.oneLiner.slice(0, 220) : undefined,
+                angle: m.angle,
+                baseScore: m.score,
+            });
+        }
+    })();
+
+    await Promise.allSettled([showHnTask, hnStoryTask, ycTask]);
+
     const list = Array.from(found.values());
-    await onLog('success', 'hackernews', `Found ${list.length} startup domains from Hacker News.`);
+    await onLog('success', 'hackernews', `Found ${list.length} startup domains from Hacker News & Y Combinator.`);
     return list;
 }
 
 // ---------------------------------------------------------------------------
-// Scout 5: Apple App Store (iTunes Search API)
+// Scout 5: Apple App Store & Podcasts (iTunes Search API)
 // ---------------------------------------------------------------------------
 async function scoutAppStore(analysis: DomainAnalysis, onLog: ScoutLogFn): Promise<DiscoveredProspect[]> {
     const query = analysis.spacedPhrase || analysis.baseName;
-    await onLog('info', 'appstore', `Searching Apple App Store apps for "${query}"...`);
+    await onLog('info', 'appstore', `Searching Apple App Store apps & Podcasts for "${query}"...`);
     const found = new Map<string, DiscoveredProspect>();
 
-    const data = await fetchJsonWithTimeout<{
-        results?: Array<{
-            trackName?: string;
-            artistName?: string;
-            description?: string;
-            sellerUrl?: string;
-            trackViewUrl?: string;
-        }>;
-    }>(
-        `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=software&limit=15`,
-        8000,
-    );
+    const appsTask = (async () => {
+        const data = await fetchJsonWithTimeout<{
+            results?: Array<{
+                trackName?: string;
+                artistName?: string;
+                description?: string;
+                sellerUrl?: string;
+                trackViewUrl?: string;
+            }>;
+        }>(
+            `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=software&limit=15`,
+            8000,
+        );
 
-    if (Array.isArray(data?.results)) {
-        for (const app of data.results) {
-            const root = extractRootDomain(app.sellerUrl);
-            if (!root || root === analysis.sellDomain) continue;
-            if (!found.has(root)) {
+        if (Array.isArray(data?.results)) {
+            for (const app of data.results) {
+                const root = extractRootDomain(app.sellerUrl);
+                if (!root || root === analysis.sellDomain) continue;
+                if (!found.has(root)) {
+                    found.set(root, {
+                        domainName: root,
+                        source: 'appstore',
+                        sourceUrl: app.trackViewUrl || undefined,
+                        sourceNote: `App Store app "${app.trackName}" by ${app.artistName || 'developer'}`,
+                        companyName: app.artistName || app.trackName || undefined,
+                        companySummary: app.description ? app.description.replace(/\s+/g, ' ').slice(0, 220) : undefined,
+                        angle: 'product_match',
+                        baseScore: 60,
+                    });
+                }
+            }
+        }
+    })();
+
+    const podcastsTask = (async () => {
+        const data = await fetchJsonWithTimeout<{
+            results?: Array<{
+                collectionName?: string;
+                trackName?: string;
+                artistName?: string;
+                feedUrl?: string;
+                collectionViewUrl?: string;
+                trackViewUrl?: string;
+                primaryGenreName?: string;
+            }>;
+        }>(
+            `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=podcast&limit=12`,
+            8000,
+        );
+
+        if (Array.isArray(data?.results)) {
+            for (const pod of data.results) {
+                const root = extractRootDomain(pod.feedUrl);
+                if (!root || root === analysis.sellDomain || found.has(root)) continue;
+                const title = pod.collectionName || pod.trackName;
                 found.set(root, {
                     domainName: root,
-                    source: 'appstore',
-                    sourceUrl: app.trackViewUrl || undefined,
-                    sourceNote: `App Store app "${app.trackName}" by ${app.artistName || 'developer'}`,
-                    companyName: app.artistName || app.trackName || undefined,
-                    companySummary: app.description ? app.description.replace(/\s+/g, ' ').slice(0, 220) : undefined,
+                    source: 'podcasts',
+                    sourceUrl: pod.collectionViewUrl || pod.trackViewUrl || undefined,
+                    sourceNote: `Apple Podcast "${title}" by ${pod.artistName || 'creator'}`,
+                    companyName: pod.artistName || title || undefined,
+                    companySummary: pod.primaryGenreName ? `Podcast · ${pod.primaryGenreName}` : undefined,
                     angle: 'product_match',
-                    baseScore: 60,
+                    baseScore: 59,
                 });
             }
         }
-    }
+    })();
+
+    await Promise.allSettled([appsTask, podcastsTask]);
 
     const list = Array.from(found.values());
-    await onLog('success', 'appstore', `Found ${list.length} developer domains from App Store.`);
+    await onLog('success', 'appstore', `Found ${list.length} domains from App Store & Apple Podcasts.`);
     return list;
 }
 
@@ -853,7 +1199,7 @@ function parseDuckDuckGoResults(html: string): Array<{ url: string; title: strin
 async function scoutWebAndCorporate(analysis: DomainAnalysis, onLog: ScoutLogFn): Promise<DiscoveredProspect[]> {
     const queries = (analysis.searchQueries || []).slice(0, 2);
     const phrase = analysis.spacedPhrase || analysis.baseName;
-    await onLog('info', 'web_keywords', `Scanning web search, Wikidata & GLEIF corporate registry for "${phrase}"...`);
+    await onLog('info', 'web_keywords', `Scanning web search, Dev.to blogs, Wikidata & GLEIF corporate registry for "${phrase}"...`);
     const found = new Map<string, DiscoveredProspect>();
 
     const addWebHit = (url: string | undefined, note: string, name?: string, summary?: string, source: ProspectSource = 'web_keywords') => {
@@ -906,7 +1252,32 @@ async function scoutWebAndCorporate(analysis: DomainAnalysis, onLog: ScoutLogFn)
         })()
         : Promise.resolve();
 
-    // C) Wikidata official websites (P856)
+    // C) Dev.to external canonical blogs (free, no key)
+    const devToTask = (async () => {
+        const tag = analysis.baseName.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (tag.length < 3) return;
+        const articles = await fetchJsonWithTimeout<Array<{
+            title?: string;
+            description?: string;
+            canonical_url?: string;
+        }>>(
+            `https://dev.to/api/articles?tag=${encodeURIComponent(tag)}&per_page=15`,
+            7000,
+        );
+        if (!Array.isArray(articles)) return;
+        for (const art of articles) {
+            if (!art.canonical_url) continue;
+            addWebHit(
+                art.canonical_url,
+                `Dev.to canonical blog (#${tag})`,
+                art.title?.split(/[|—–-]/)[0]?.trim(),
+                art.description || art.title,
+                'web_keywords',
+            );
+        }
+    })();
+
+    // D) Wikidata official websites (P856)
     const wikidataTask = (async () => {
         const search = await fetchJsonWithTimeout<{
             search?: Array<{ id?: string; label?: string; description?: string }>;
@@ -965,7 +1336,7 @@ async function scoutWebAndCorporate(analysis: DomainAnalysis, onLog: ScoutLogFn)
             .filter(Boolean);
     })();
 
-    await Promise.allSettled([ddgTask, braveTask, wikidataTask, gleifTask]);
+    await Promise.allSettled([ddgTask, braveTask, devToTask, wikidataTask, gleifTask]);
 
     // Cross-reference GLEIF legal names against already-found prospects
     if (gleifMatches.length > 0) {
@@ -980,16 +1351,16 @@ async function scoutWebAndCorporate(analysis: DomainAnalysis, onLog: ScoutLogFn)
     }
 
     const list = Array.from(found.values());
-    await onLog('success', 'web_keywords', `Found ${list.length} buyer domains from web & corporate registries.`);
+    await onLog('success', 'web_keywords', `Found ${list.length} buyer domains from web, Dev.to & corporate registries.`);
     return list;
 }
 
 // ---------------------------------------------------------------------------
-// Scout 7: Software Directories (WordPress.org, Firefox AMO, Reddit Startups)
+// Scout 7: Software Directories (WordPress Plugins/Themes, Firefox AMO, VS Code Marketplace, Reddit)
 // ---------------------------------------------------------------------------
 async function scoutSoftwareDirectories(analysis: DomainAnalysis, onLog: ScoutLogFn): Promise<DiscoveredProspect[]> {
     const query = analysis.spacedPhrase || analysis.baseName;
-    await onLog('info', 'software_dirs', `Searching WordPress plugins, Firefox add-ons & Reddit startup launches for "${query}"...`);
+    await onLog('info', 'software_dirs', `Searching WordPress plugins/themes, Firefox add-ons, VS Code Marketplace & Reddit for "${query}"...`);
     const found = new Map<string, DiscoveredProspect>();
 
     const wpTask = (async () => {
@@ -1058,6 +1429,116 @@ async function scoutSoftwareDirectories(analysis: DomainAnalysis, onLog: ScoutLo
         }
     })();
 
+    const wpThemesTask = (async () => {
+        const data = await fetchJsonWithTimeout<{
+            themes?: Array<{
+                name?: string;
+                slug?: string;
+                homepage?: string;
+                description?: string;
+                author?: string | { author?: string; author_url?: string };
+            }>;
+        }>(
+            `https://api.wordpress.org/themes/info/1.2/?action=query_themes&request[search]=${encodeURIComponent(query)}&request[per_page]=12&request[fields][author]=true&request[fields][description]=true`,
+            7000,
+        );
+        for (const t of data?.themes || []) {
+            const authorUrl = typeof t.author === 'object' ? t.author?.author_url : undefined;
+            const root = extractRootDomain(authorUrl || t.homepage);
+            if (!root || root === analysis.sellDomain || found.has(root)) continue;
+            const cleanName = (t.name || t.slug || '').replace(/<[^>]+>/g, '').trim();
+            found.set(root, {
+                domainName: root,
+                source: 'software_dirs',
+                sourceUrl: t.slug ? `https://wordpress.org/themes/${t.slug}/` : undefined,
+                sourceNote: `WordPress theme "${cleanName}"`,
+                companyName: cleanName.slice(0, 70) || undefined,
+                companySummary: t.description ? t.description.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 220) : undefined,
+                angle: 'product_match',
+                baseScore: 58,
+            });
+        }
+    })();
+
+    const vsCodeTask = (async () => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 7000);
+        try {
+            const res = await fetch('https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery', {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json;api-version=3.0-preview.1',
+                    'Content-Type': 'application/json',
+                    'User-Agent': OUTBOUND_USER_AGENT,
+                },
+                body: JSON.stringify({
+                    filters: [{
+                        criteria: [
+                            { filterType: 10, value: query },
+                            { filterType: 8, value: 'Microsoft.VisualStudio.Code' },
+                        ],
+                        pageNumber: 1,
+                        pageSize: 15,
+                        sortBy: 4,
+                        sortOrder: 0,
+                    }],
+                    assetTypes: [],
+                    flags: 17,
+                }),
+                signal: controller.signal,
+            });
+            if (!res.ok) return;
+            const data = (await res.json()) as {
+                results?: Array<{
+                    extensions?: Array<{
+                        extensionName?: string;
+                        displayName?: string;
+                        shortDescription?: string;
+                        publisher?: {
+                            publisherName?: string;
+                            displayName?: string;
+                            domain?: string;
+                            isDomainVerified?: boolean;
+                        };
+                        versions?: Array<{
+                            properties?: Array<{ key?: string; value?: string }>;
+                        }>;
+                    }>;
+                }>;
+            };
+            const extensions = data?.results?.[0]?.extensions || [];
+            for (const ext of extensions) {
+                const props = ext.versions?.[0]?.properties || [];
+                const findProp = (key: string) => props.find(p => p.key === key)?.value;
+                const candidateUrl =
+                    ext.publisher?.domain ||
+                    findProp('Microsoft.VisualStudio.Services.Links.Home') ||
+                    findProp('Microsoft.VisualStudio.Services.Links.Learn') ||
+                    findProp('Microsoft.VisualStudio.Services.Links.Support');
+                const root = extractRootDomain(candidateUrl);
+                if (!root || root === analysis.sellDomain || found.has(root)) continue;
+                const pubName = ext.publisher?.publisherName || '';
+                const itemName = pubName && ext.extensionName ? `${pubName}.${ext.extensionName}` : '';
+                found.set(root, {
+                    domainName: root,
+                    source: 'software_dirs',
+                    sourceUrl: itemName
+                        ? `https://marketplace.visualstudio.com/items?itemName=${encodeURIComponent(itemName)}`
+                        : undefined,
+                    sourceNote: `VS Code extension "${ext.displayName || ext.extensionName}"`,
+                    companyName: ext.publisher?.displayName || ext.displayName || undefined,
+                    companySummary: ext.shortDescription?.slice(0, 220) || undefined,
+                    angle: 'product_match',
+                    baseScore: ext.publisher?.isDomainVerified ? 66 : 61,
+                });
+            }
+        } catch {
+            /* graceful skip on VS Code Marketplace timeout/error */
+        } finally {
+            clearTimeout(timer);
+        }
+    })();
+
     const redditTask = (async () => {
         const data = await fetchJsonWithTimeout<{
             data?: {
@@ -1071,9 +1552,9 @@ async function scoutSoftwareDirectories(analysis: DomainAnalysis, onLog: ScoutLo
                 }>;
             };
         }>(
-            `https://www.reddit.com/search.json?q=${encodeURIComponent(query)}+subreddit%3ASaaS+OR+subreddit%3ASideProject+OR+subreddit%3Astartups&limit=15&sort=relevance`,
+            `https://www.reddit.com/search.json?q=${encodeURIComponent(query)}+${encodeURIComponent('subreddit:SaaS OR subreddit:SideProject OR subreddit:startups OR subreddit:Entrepreneur OR subreddit:smallbusiness OR subreddit:indiehackers')}&limit=15&sort=relevance`,
             7000,
-            { 'User-Agent': 'DomainLiq-Outbound-Agent/1.0 (+https://domainliq.com)' },
+            { 'User-Agent': OUTBOUND_USER_AGENT },
         );
         for (const child of data?.data?.children || []) {
             const post = child.data;
@@ -1092,14 +1573,14 @@ async function scoutSoftwareDirectories(analysis: DomainAnalysis, onLog: ScoutLo
         }
     })();
 
-    await Promise.allSettled([wpTask, amoTask, redditTask]);
+    await Promise.allSettled([wpTask, wpThemesTask, amoTask, vsCodeTask, redditTask]);
     const list = Array.from(found.values());
-    await onLog('success', 'software_dirs', `Found ${list.length} domains from WordPress.org, Firefox AMO & Reddit.`);
+    await onLog('success', 'software_dirs', `Found ${list.length} domains from WordPress, Firefox AMO, VS Code Marketplace & Reddit.`);
     return list;
 }
 
 // ---------------------------------------------------------------------------
-// Scout 8: Local Businesses (OpenStreetMap Overpass) & SEC EDGAR Filings
+// Scout 8: Local Businesses (OpenStreetMap Overpass) & SEC EDGAR Form D Funded Startups
 // ---------------------------------------------------------------------------
 async function scoutLocalBusinesses(analysis: DomainAnalysis, onLog: ScoutLogFn): Promise<DiscoveredProspect[]> {
     const phrase = (analysis.spacedPhrase || analysis.baseName).trim();
@@ -1108,7 +1589,7 @@ async function scoutLocalBusinesses(analysis: DomainAnalysis, onLog: ScoutLogFn)
         return [];
     }
 
-    await onLog('info', 'local_biz', `Querying OpenStreetMap businesses & SEC EDGAR filings for "${phrase}"...`);
+    await onLog('info', 'local_biz', `Querying OpenStreetMap businesses & SEC EDGAR Form D filings for "${phrase}"...`);
     const found = new Map<string, DiscoveredProspect>();
 
     const osmTask = (async () => {
@@ -1121,7 +1602,7 @@ async function scoutLocalBusinesses(analysis: DomainAnalysis, onLog: ScoutLogFn)
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded',
-                    'User-Agent': 'DomainLiq-Outbound-Agent/1.0 (+https://domainliq.com)',
+                    'User-Agent': OUTBOUND_USER_AGENT,
                 },
                 body: `data=${encodeURIComponent(query)}`,
                 signal: controller.signal,
@@ -1157,23 +1638,86 @@ async function scoutLocalBusinesses(analysis: DomainAnalysis, onLog: ScoutLogFn)
     })();
 
     let secTotal = 0;
+    let secDomainsFound = 0;
     const secTask = (async () => {
         const data = await fetchJsonWithTimeout<{
-            hits?: { total?: { value?: number } };
+            hits?: {
+                total?: { value?: number };
+                hits?: Array<{
+                    _source?: {
+                        display_names?: string[];
+                        file_date?: string;
+                    };
+                }>;
+            };
         }>(
-            `https://efts.sec.gov/LATEST/search-index?q=${encodeURIComponent(`"${phrase}"`)}`,
-            6000,
-            { 'User-Agent': 'DomainLiq-Outbound-Agent/1.0 (support@domainliq.com)' },
+            `https://efts.sec.gov/LATEST/search-index?q=${encodeURIComponent(`"${phrase}"`)}&forms=D`,
+            7000,
+            { 'User-Agent': OUTBOUND_USER_AGENT },
         );
         secTotal = Number(data?.hits?.total?.value || 0);
+        const hits = data?.hits?.hits || [];
+        if (hits.length === 0) return;
+
+        const baseLower = analysis.baseName.toLowerCase();
+        const sigTokens = analysis.tokens.map(t => t.toLowerCase()).filter(t => t.length >= 4);
+        const seenSlugs = new Set<string>();
+        const entities: Array<{ name: string; slug: string; fileDate?: string }> = [];
+
+        for (const h of hits) {
+            const rawName = h._source?.display_names?.[0];
+            if (!rawName) continue;
+            const cleaned = rawName
+                .replace(/\s*\(CIK\s*\d+\)\s*/gi, ' ')
+                .replace(/,?\s+\b(Inc\.?|LLC|L\.L\.C\.|Corp\.?|Corporation|Ltd\.?|Limited|LP|L\.P\.|Co\.?|Company|Holdings|Group)\b\.?\s*$/gi, '')
+                .replace(/\s+/g, ' ')
+                .trim();
+            if (!cleaned) continue;
+            const slug = cleaned.toLowerCase().replace(/[^a-z0-9]/g, '');
+            if (slug.length < 4 || slug.length > 24 || seenSlugs.has(slug)) continue;
+            const matchesBase = slug.includes(baseLower) || baseLower.includes(slug);
+            const matchesToken = sigTokens.some(tok => slug.includes(tok));
+            if (!matchesBase && !matchesToken) continue;
+            seenSlugs.add(slug);
+            entities.push({ name: cleaned, slug, fileDate: h._source?.file_date });
+            if (entities.length >= 6) break;
+        }
+
+        if (entities.length === 0) return;
+        const resolver = new dns.Resolver({ timeout: 1200, tries: 1 });
+        resolver.setServers(['1.1.1.1', '8.8.8.8']);
+        const secTlds = ['com', 'ai', 'io', 'co'];
+
+        await Promise.allSettled(
+            entities.map(async (ent) => {
+                for (const tld of secTlds) {
+                    const domain = `${ent.slug}.${tld}`;
+                    if (domain === analysis.sellDomain || found.has(domain)) continue;
+                    const active = await checkDomainActiveDns(domain, resolver);
+                    if (active && !found.has(domain)) {
+                        found.set(domain, {
+                            domainName: domain,
+                            source: 'sec_form_d',
+                            sourceUrl: 'https://www.sec.gov/edgar/search/',
+                            sourceNote: `SEC Form D funded filing: ${ent.name}${ent.fileDate ? ` (${ent.fileDate})` : ''}`,
+                            companyName: ent.name,
+                            angle: 'product_match',
+                            baseScore: 72,
+                        });
+                        secDomainsFound++;
+                        break;
+                    }
+                }
+            }),
+        );
     })();
 
     await Promise.allSettled([osmTask, secTask]);
     if (secTotal > 0) {
-        await onLog('info', 'local_biz', `SEC EDGAR shows ${secTotal.toLocaleString('en-US')} filing(s) mentioning "${phrase}".`);
+        await onLog('info', 'local_biz', `SEC EDGAR Form D shows ${secTotal.toLocaleString('en-US')} funded filing(s) mentioning "${phrase}" (${secDomainsFound} active domain(s) resolved).`);
     }
     const list = Array.from(found.values());
-    await onLog('success', 'local_biz', `Found ${list.length} real-world business domains from OpenStreetMap.`);
+    await onLog('success', 'local_biz', `Found ${list.length} real-world business & Form D startup domains.`);
     return list;
 }
 

@@ -1,72 +1,17 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getAdminUser } from "@/lib/auth-helper";
-import { getEffectivePlan } from "@/lib/plans";
+import {
+  ADMIN_TICKET_INCLUDE,
+  fetchAdminSupportTickets,
+  serializeAdminTicket,
+  shortTicketId,
+} from "@/lib/support-admin";
 import { sendSupportReplyUserEmail } from "@/lib/transactional-email";
 
 export const dynamic = "force-dynamic";
 
 const ALLOWED_STATUSES = new Set(["open", "answered", "closed"]);
-
-function shortTicketId(id: string): string {
-  return id.slice(-6).toUpperCase();
-}
-
-function serializeAdminTicket(ticket: {
-  id: string;
-  subject: string;
-  category: string;
-  status: string;
-  userHasUnread: boolean;
-  adminHasUnread: boolean;
-  lastMessageAt: Date;
-  createdAt: Date;
-  updatedAt: Date;
-  user: {
-    id: string;
-    email: string;
-    name: string | null;
-    planTier: string;
-    subscriptionStatus: string | null;
-  };
-  messages: Array<{
-    id: string;
-    senderRole: string;
-    senderEmail: string;
-    senderName: string | null;
-    body: string;
-    createdAt: Date;
-  }>;
-}) {
-  const effectivePlan = getEffectivePlan(ticket.user);
-  return {
-    id: ticket.id,
-    shortId: shortTicketId(ticket.id),
-    subject: ticket.subject,
-    category: ticket.category,
-    status: ticket.status,
-    userHasUnread: ticket.userHasUnread,
-    adminHasUnread: ticket.adminHasUnread,
-    lastMessageAt: ticket.lastMessageAt.toISOString(),
-    createdAt: ticket.createdAt.toISOString(),
-    updatedAt: ticket.updatedAt.toISOString(),
-    user: {
-      id: ticket.user.id,
-      email: ticket.user.email,
-      name: ticket.user.name,
-      effectivePlan: effectivePlan.id,
-      effectivePlanName: effectivePlan.name,
-    },
-    messages: ticket.messages.map((m) => ({
-      id: m.id,
-      senderRole: m.senderRole,
-      senderEmail: m.senderEmail,
-      senderName: m.senderName,
-      body: m.body,
-      createdAt: m.createdAt.toISOString(),
-    })),
-  };
-}
 
 export async function GET() {
   const admin = await getAdminUser();
@@ -75,49 +20,21 @@ export async function GET() {
   }
 
   try {
-    const tickets = await db.supportTicket.findMany({
-      orderBy: [{ adminHasUnread: "desc" }, { lastMessageAt: "desc" }],
-      take: 100,
-      include: {
-        user: {
-          select: {
-            id: true,
-            email: true,
-            name: true,
-            planTier: true,
-            subscriptionStatus: true,
-          },
-        },
-        messages: {
-          orderBy: { createdAt: "asc" },
-          select: {
-            id: true,
-            senderRole: true,
-            senderEmail: true,
-            senderName: true,
-            body: true,
-            createdAt: true,
-          },
-        },
-      },
-    });
-
-    const summary = {
-      total: tickets.length,
-      open: tickets.filter((t) => t.status === "open").length,
-      answered: tickets.filter((t) => t.status === "answered").length,
-      closed: tickets.filter((t) => t.status === "closed").length,
-      unread: tickets.filter((t) => t.adminHasUnread).length,
-    };
+    const { tickets, summary } = await fetchAdminSupportTickets();
 
     return NextResponse.json({
-      tickets: tickets.map(serializeAdminTicket),
+      tickets,
       summary,
     });
   } catch (err: unknown) {
     console.error("[Admin Support GET]", err);
     return NextResponse.json(
-      { error: "Could not load support tickets." },
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "Could not load support tickets.",
+      },
       { status: 500 }
     );
   }
@@ -177,28 +94,7 @@ export async function POST(req: Request) {
           },
         },
       },
-      include: {
-        user: {
-          select: {
-            id: true,
-            email: true,
-            name: true,
-            planTier: true,
-            subscriptionStatus: true,
-          },
-        },
-        messages: {
-          orderBy: { createdAt: "asc" },
-          select: {
-            id: true,
-            senderRole: true,
-            senderEmail: true,
-            senderName: true,
-            body: true,
-            createdAt: true,
-          },
-        },
-      },
+      include: ADMIN_TICKET_INCLUDE,
     });
 
     let emailSent = false;
@@ -274,28 +170,7 @@ export async function PATCH(req: Request) {
     const updated = await db.supportTicket.update({
       where: { id: ticketId },
       data,
-      include: {
-        user: {
-          select: {
-            id: true,
-            email: true,
-            name: true,
-            planTier: true,
-            subscriptionStatus: true,
-          },
-        },
-        messages: {
-          orderBy: { createdAt: "asc" },
-          select: {
-            id: true,
-            senderRole: true,
-            senderEmail: true,
-            senderName: true,
-            body: true,
-            createdAt: true,
-          },
-        },
-      },
+      include: ADMIN_TICKET_INCLUDE,
     });
 
     return NextResponse.json({ ticket: serializeAdminTicket(updated) });
