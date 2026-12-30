@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getAuthedUser } from "@/lib/auth-helper";
 import { isValidDomainName, normalizeDomainName } from "@/lib/domain-parser";
 import { checkDomainOutboundSafety } from "@/lib/outbound/trademark";
+import { normalizePortfolioPriority } from "@/lib/outbound/strategies";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,7 @@ export async function GET() {
     db.user.findUnique({
       where: { id: user.id },
       select: {
+        syncPriority: true,
         spaceshipApiKey: true,
         spaceshipApiSecret: true,
         spaceshipLastSyncAt: true,
@@ -67,6 +69,7 @@ export async function GET() {
     domains: enriched,
     plan: user.plan,
     integrations: {
+      syncPriority: normalizePortfolioPriority(userSync?.syncPriority),
       spaceshipConnected: Boolean(
         userSync?.spaceshipApiKey && userSync?.spaceshipApiSecret
       ),
@@ -98,7 +101,9 @@ export async function POST(req: Request) {
     where: { userId_name: { userId: user.id, name } },
   });
   if (!existing) {
-    const count = await db.portfolioDomain.count({ where: { userId: user.id } });
+    const count = await db.portfolioDomain.count({
+      where: { userId: user.id, status: { notIn: ["delisted", "sold"] } },
+    });
     if (count >= user.plan.maxDomains) {
       return NextResponse.json(
         {

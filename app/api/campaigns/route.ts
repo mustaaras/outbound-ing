@@ -13,6 +13,10 @@ import {
 } from "@/lib/outbound/processor";
 import { checkDomainOutboundSafety } from "@/lib/outbound/trademark";
 import {
+  normalizeOutreachStyle,
+  sanitizeCustomInstructions,
+} from "@/lib/outbound/strategies";
+import {
   startOutboundWorker,
   triggerWorkerNow,
   getWorkerStatus,
@@ -102,6 +106,8 @@ export async function GET() {
         followUpEnabled: camp.followUpEnabled,
         followUpDelayDays: camp.followUpDelayDays,
         minFitScore: camp.minFitScore,
+        outreachStyle: normalizeOutreachStyle(camp.outreachStyle),
+        customInstructions: camp.customInstructions || null,
         status: camp.status,
         createdAt: camp.createdAt,
         totalJobs: jobs.length,
@@ -212,6 +218,8 @@ export async function POST(req: Request) {
       followUpEnabled,
       followUpDelayDays,
       minFitScore,
+      outreachStyle,
+      customInstructions,
       allowTrademark,
     } = payload || {};
 
@@ -260,6 +268,8 @@ export async function POST(req: Request) {
     }
 
     const campaignMode = mode === "review" ? "review" : "autopilot";
+    const finalOutreachStyle = normalizeOutreachStyle(outreachStyle);
+    const finalCustomInstructions = sanitizeCustomInstructions(customInstructions);
     const validScopes =
       Array.isArray(scopes) && scopes.length > 0
         ? scopes
@@ -321,6 +331,8 @@ export async function POST(req: Request) {
           followUpEnabled: cleanFollowUpEnabled,
           followUpDelayDays: cleanFollowUpDelayDays,
           minFitScore: cleanMinFitScore,
+          outreachStyle: finalOutreachStyle,
+          customInstructions: finalCustomInstructions,
           status: "running",
         },
       });
@@ -360,6 +372,8 @@ export async function POST(req: Request) {
         followUpEnabled: cleanFollowUpEnabled,
         followUpDelayDays: cleanFollowUpDelayDays,
         minFitScore: cleanMinFitScore,
+        outreachStyle: finalOutreachStyle,
+        customInstructions: finalCustomInstructions,
         status: "running",
       },
     });

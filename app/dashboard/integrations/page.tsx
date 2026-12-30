@@ -12,6 +12,12 @@ import {
   Lock,
 } from "lucide-react";
 import { formatRelativeTime } from "@/lib/utils";
+import {
+  PORTFOLIO_PRIORITIES,
+  getPortfolioPriorityMeta,
+  normalizePortfolioPriority,
+  type PortfolioPriority,
+} from "@/lib/outbound/strategies";
 
 interface ProviderStatus {
   connected: boolean;
@@ -23,8 +29,14 @@ export default function IntegrationsPage() {
   const [spaceship, setSpaceship] = useState<ProviderStatus | null>(null);
   const [afternic, setAfternic] = useState<ProviderStatus | null>(null);
   const [syncEnabled, setSyncEnabled] = useState(true);
+  const [syncPriority, setSyncPriority] =
+    useState<PortfolioPriority>("soonest_expiring");
   const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [notice, setNotice] = useState<{
+    type: "ok" | "err";
+    text: string;
+    skippedLimit?: number;
+  } | null>(null);
 
   const [ssKey, setSsKey] = useState("");
   const [ssSecret, setSsSecret] = useState("");
@@ -42,6 +54,7 @@ export default function IntegrationsPage() {
       setSpaceship(data.spaceship);
       setAfternic(data.afternic);
       setSyncEnabled(data.marketplaceSyncEnabled !== false);
+      setSyncPriority(normalizePortfolioPriority(data.syncPriority));
     } finally {
       setLoading(false);
     }
@@ -95,6 +108,22 @@ export default function IntegrationsPage() {
     await load();
   }
 
+  async function saveSyncPriority(next: PortfolioPriority) {
+    setSyncPriority(next);
+    setNotice(null);
+    const res = await fetch("/api/integrations", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ syncPriority: next }),
+    });
+    if (res.ok) {
+      setNotice({
+        type: "ok",
+        text: `Sync priority updated to "${getPortfolioPriorityMeta(next).label}".`,
+      });
+    }
+  }
+
   async function syncNow(provider: "spaceship" | "afternic") {
     const setBusy = provider === "spaceship" ? setSsBusy : setAnBusy;
     setBusy(true);
@@ -103,7 +132,7 @@ export default function IntegrationsPage() {
       const res = await fetch("/api/domains/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ providers: [provider] }),
+        body: JSON.stringify({ providers: [provider], priority: syncPriority }),
       });
       const data = await res.json();
       const r = data?.results?.[0];
@@ -112,7 +141,8 @@ export default function IntegrationsPage() {
       } else {
         setNotice({
           type: "ok",
-          text: `${provider === "spaceship" ? "Spaceship" : "Afternic"} synced: +${r.added} added, ${r.updated} updated, ${r.delisted} delisted.`,
+          text: `${provider === "spaceship" ? "Spaceship" : "Afternic"} synced (${r.totalRemote} live): +${r.added} added, ${r.updated} updated, ${r.delisted} delisted${r.skippedLimit ? ` — ${r.skippedLimit} skipped by your plan limit.` : "."}`,
+          skippedLimit: r.skippedLimit || 0,
         });
         await load();
       }
@@ -167,16 +197,48 @@ export default function IntegrationsPage() {
         </div>
       )}
 
+      <div className="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between dark:border-white/10 dark:bg-white/[0.03]">
+        <div>
+          <p className="font-medium text-zinc-900 dark:text-white">
+            API Sync Priority Order
+          </p>
+          <p className="mt-0.5 text-zinc-500 dark:text-zinc-400">
+            {getPortfolioPriorityMeta(syncPriority).description} Sold & delisted domains automatically free up plan slots.
+          </p>
+        </div>
+        <select
+          value={syncPriority}
+          onChange={(e) => saveSyncPriority(e.target.value as PortfolioPriority)}
+          className="shrink-0 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-white"
+        >
+          {PORTFOLIO_PRIORITIES.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {notice && (
         <div
-          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
+          className={`flex flex-col items-start justify-between gap-2 rounded-xl border px-4 py-3 text-sm sm:flex-row sm:items-center ${
             notice.type === "ok"
               ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
               : "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400"
           }`}
         >
-          {notice.type === "ok" ? <CheckCircle2 className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
-          {notice.text}
+          <div className="flex items-center gap-2">
+            {notice.type === "ok" ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <AlertCircle className="h-4 w-4 shrink-0" />}
+            <span>{notice.text}</span>
+          </div>
+          {notice.skippedLimit && notice.skippedLimit > 0 ? (
+            <Link
+              href="/dashboard/billing"
+              className="shrink-0 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+            >
+              Upgrade to Pro ($12/mo · 10k)
+            </Link>
+          ) : null}
         </div>
       )}
 

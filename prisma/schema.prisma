@@ -28,6 +28,7 @@ model User {
   spaceshipApiSecret   String?
   afternicLastSyncAt   DateTime?
   spaceshipLastSyncAt  DateTime?
+  syncPriority         String             @default("soonest_expiring")
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
   domains              PortfolioDomain[]
@@ -100,6 +101,8 @@ model OutboundCampaign {
   followUpEnabled   Boolean         @default(true)
   followUpDelayDays Int             @default(4)
   minFitScore       Int             @default(30)
+  outreachStyle     String          @default("direct_owner")
+  customInstructions String?
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
   user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -178,6 +181,9 @@ model AutopilotConfig {
   skipTrademarks    Boolean  @default(true)
   excludedPatterns  String[] @default([])
   scopes            String[] @default(["taken_tlds", "crt_variants", "github", "hackernews", "appstore", "software_dirs", "local_biz", "web_keywords"])
+  queuePriority     String   @default("soonest_expiring")
+  outreachStyle     String   @default("direct_owner")
+  customInstructions String?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)

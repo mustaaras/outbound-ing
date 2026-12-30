@@ -32,13 +32,15 @@ export async function POST(req: Request) {
 
     const existing = await db.portfolioDomain.findMany({
       where: { userId: user.id },
-      select: { id: true, name: true, askingPrice: true, expiresAt: true },
+      select: { id: true, name: true, status: true, askingPrice: true, expiresAt: true },
     });
     const existingByName = new Map(
       existing.map((d) => [d.name.toLowerCase(), d])
     );
 
-    let currentCount = existing.length;
+    let activeCount = existing.filter(
+      (d) => d.status !== "delisted" && d.status !== "sold"
+    ).length;
     let added = 0;
     let updated = 0;
     let skippedLimit = 0;
@@ -46,6 +48,11 @@ export async function POST(req: Request) {
     for (const row of parsed.domains) {
       const ex = existingByName.get(row.name);
       if (ex) {
+        const wasInactive = ex.status === "delisted" || ex.status === "sold";
+        if (wasInactive && activeCount >= user.plan.maxDomains) {
+          skippedLimit++;
+          continue;
+        }
         await db.portfolioDomain.update({
           where: { id: ex.id },
           data: {
@@ -54,9 +61,10 @@ export async function POST(req: Request) {
             status: "active",
           },
         });
+        if (wasInactive) activeCount++;
         updated++;
       } else {
-        if (currentCount >= user.plan.maxDomains) {
+        if (activeCount >= user.plan.maxDomains) {
           skippedLimit++;
           continue;
         }
@@ -70,7 +78,7 @@ export async function POST(req: Request) {
             status: "active",
           },
         });
-        currentCount++;
+        activeCount++;
         added++;
       }
     }

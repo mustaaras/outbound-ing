@@ -16,6 +16,11 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { formatCurrency, formatRelativeTime } from "@/lib/utils";
+import {
+  PORTFOLIO_PRIORITIES,
+  normalizePortfolioPriority,
+  type PortfolioPriority,
+} from "@/lib/outbound/strategies";
 
 interface PortfolioDomain {
   id: string;
@@ -31,6 +36,7 @@ interface PortfolioDomain {
 }
 
 interface IntegrationState {
+  syncPriority?: PortfolioPriority;
   spaceshipConnected: boolean;
   spaceshipLastSyncAt: string | null;
   afternicConnected: boolean;
@@ -40,13 +46,19 @@ interface IntegrationState {
 export default function PortfolioPage() {
   const [domains, setDomains] = useState<PortfolioDomain[]>([]);
   const [integrations, setIntegrations] = useState<IntegrationState | null>(null);
+  const [syncPriority, setSyncPriority] =
+    useState<PortfolioPriority>("soonest_expiring");
   const [maxDomains, setMaxDomains] = useState(5);
   const [syncAllowed, setSyncAllowed] = useState(true);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [sourceFilter, setSourceFilter] = useState("all");
-  const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [notice, setNotice] = useState<{
+    type: "ok" | "err";
+    text: string;
+    skippedLimit?: number;
+  } | null>(null);
 
   // Bulk modal
   const [showBulk, setShowBulk] = useState(false);
@@ -61,6 +73,9 @@ export default function PortfolioPage() {
       const data = await res.json();
       setDomains(data.domains || []);
       setIntegrations(data.integrations || null);
+      if (data.integrations?.syncPriority) {
+        setSyncPriority(normalizePortfolioPriority(data.integrations.syncPriority));
+      }
       if (data.plan?.maxDomains) setMaxDomains(data.plan.maxDomains);
       setSyncAllowed(data.plan?.marketplaceSyncEnabled !== false);
     } catch (e: unknown) {
@@ -77,6 +92,19 @@ export default function PortfolioPage() {
     void loadPortfolio();
   }, [loadPortfolio]);
 
+  async function handlePriorityChange(next: PortfolioPriority) {
+    setSyncPriority(next);
+    try {
+      await fetch("/api/integrations", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ syncPriority: next }),
+      });
+    } catch {
+      // non-fatal; sent again on sync
+    }
+  }
+
   async function handleSync(provider: "spaceship" | "afternic") {
     setSyncing(provider);
     setNotice(null);
@@ -84,7 +112,7 @@ export default function PortfolioPage() {
       const res = await fetch("/api/domains/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ providers: [provider] }),
+        body: JSON.stringify({ providers: [provider], priority: syncPriority }),
       });
       const data = await res.json();
       const r = data?.results?.[0];
@@ -96,7 +124,8 @@ export default function PortfolioPage() {
       } else {
         setNotice({
           type: "ok",
-          text: `${provider === "spaceship" ? "Spaceship SellerHub" : "Afternic"} synced: +${r.added} added, ${r.updated} updated, ${r.delisted} delisted${r.skippedLimit ? ` (${r.skippedLimit} skipped by plan limit)` : ""}.`,
+          text: `${provider === "spaceship" ? "Spaceship SellerHub" : "Afternic"} synced (${r.totalRemote} live): +${r.added} added, ${r.updated} updated, ${r.delisted} delisted${r.skippedLimit ? ` — ${r.skippedLimit} skipped by your ${maxDomains}-domain plan limit.` : "."}`,
+          skippedLimit: r.skippedLimit || 0,
         });
         await loadPortfolio();
       }
@@ -124,6 +153,7 @@ export default function PortfolioPage() {
         setNotice({
           type: "ok",
           text: `Imported: +${data.added} added, ${data.updated} updated${data.skippedLimit ? `, ${data.skippedLimit} skipped (plan limit ${data.maxDomains})` : ""}${data.invalidLines?.length ? `, ${data.invalidLines.length} invalid skipped` : ""}.`,
+          skippedLimit: data.skippedLimit || 0,
         });
         setBulkText("");
         setShowBulk(false);
@@ -159,6 +189,10 @@ export default function PortfolioPage() {
     return matchSearch && matchSource;
   });
 
+  const activeUsed = domains.filter(
+    (d) => d.status !== "delisted" && d.status !== "sold"
+  ).length;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -167,7 +201,7 @@ export default function PortfolioPage() {
             Domain Portfolio
           </h1>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            {domains.length} / {maxDomains} domains · Bulk import CSV/TXT or sync live from Spaceship & Afternic.
+            {activeUsed} / {maxDomains} active slots used · Sold & delisted domains free up slots automatically.
           </p>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
@@ -233,20 +267,53 @@ export default function PortfolioPage() {
 
       {notice && (
         <div
-          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm ${
+          className={`flex flex-col items-start justify-between gap-2 rounded-xl border px-4 py-3 text-sm sm:flex-row sm:items-center ${
             notice.type === "ok"
               ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
               : "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400"
           }`}
         >
-          {notice.type === "ok" ? (
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-          ) : (
-            <AlertCircle className="h-4 w-4 shrink-0" />
-          )}
-          {notice.text}
+          <div className="flex items-center gap-2">
+            {notice.type === "ok" ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+            ) : (
+              <AlertCircle className="h-4 w-4 shrink-0" />
+            )}
+            <span>{notice.text}</span>
+          </div>
+          {notice.skippedLimit && notice.skippedLimit > 0 ? (
+            <Link
+              href="/dashboard/billing"
+              className="shrink-0 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+            >
+              Upgrade to Pro ($12/mo · 10k)
+            </Link>
+          ) : null}
         </div>
       )}
+
+      {syncAllowed &&
+        (integrations?.spaceshipConnected || integrations?.afternicConnected) && (
+          <div className="flex flex-col gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between dark:border-white/10 dark:bg-white/[0.03]">
+            <span className="text-zinc-600 dark:text-zinc-400">
+              <strong className="text-zinc-900 dark:text-white">Sync Priority</strong>{" "}
+              (used when your remote account exceeds {maxDomains} domains):
+            </span>
+            <select
+              value={syncPriority}
+              onChange={(e) =>
+                handlePriorityChange(e.target.value as PortfolioPriority)
+              }
+              className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-white"
+            >
+              {PORTFOLIO_PRIORITIES.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
       {/* Search & filters */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

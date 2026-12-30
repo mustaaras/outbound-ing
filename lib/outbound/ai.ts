@@ -1,4 +1,10 @@
 import { generateLlmText } from "@/lib/outbound/llm";
+import {
+  getOutreachStyleMeta,
+  normalizeOutreachStyle,
+  sanitizeCustomInstructions,
+  type OutreachStyle,
+} from "@/lib/outbound/strategies";
 
 export interface PitchContext {
   sellDomain: string;
@@ -14,6 +20,8 @@ export interface PitchContext {
   domainIndustry?: string | null;
   upgradeAngles?: string[] | null;
   isFollowUp?: boolean;
+  outreachStyle?: OutreachStyle | string | null;
+  customInstructions?: string | null;
 }
 
 export interface PitchResult {
@@ -46,6 +54,7 @@ function formatPricePhrase(askingPrice?: number | null): string {
 
 function buildFallbackPitch(ctx: PitchContext): { subject: string; body: string } {
   const signOff = resolveSignOff(ctx.senderName);
+  const style = normalizeOutreachStyle(ctx.outreachStyle);
   const obSell = ctx.sellDomain.replaceAll(".", "&#46;");
   const obTarget = ctx.targetDomain.replaceAll(".", "&#46;");
   const subSell = ctx.sellDomain.replaceAll(".", " .");
@@ -54,6 +63,18 @@ function buildFallbackPitch(ctx: PitchContext): { subject: string; body: string 
   const priceLine = formatPricePhrase(ctx.askingPrice);
 
   if (ctx.isFollowUp) {
+    if (style === "ultra_short") {
+      return {
+        subject: `Re: ${subSell}`,
+        body: `${greeting}\n\nQuick bump — ${obSell} is still available. ${priceLine} Just reply if interested.\n\n${signOff}`,
+      };
+    }
+    if (style === "soft_inquiry") {
+      return {
+        subject: `Re: ${subSell}`,
+        body: `${greeting}\n\nWanted to briefly check in before listing ${obSell} more broadly — would acquiring it be of any interest to your team?\n\nBest,\n${signOff}`,
+      };
+    }
     const followBodies = [
       `${greeting}\n\nJust floating this back to the top of your inbox in case it was missed — I still have ${obSell} available. ${priceLine}\n\nYou can visit ${obSell} directly in your browser to purchase it right away, or simply reply here with any questions.\n\nBest,\n${signOff}`,
       `${greeting}\n\nQuick follow-up on ${obSell}. Since you operate ${obTarget}, I wanted to make sure you had a chance to see it before it moves. ${priceLine}\n\nFeel free to visit ${obSell} directly to buy it now, or just reply here — no pressure.\n\nBest regards,\n${signOff}`,
@@ -61,6 +82,34 @@ function buildFallbackPitch(ctx: PitchContext): { subject: string; body: string 
     return {
       subject: `Re: ${subSell}`,
       body: followBodies[h % followBodies.length],
+    };
+  }
+
+  if (style === "ultra_short") {
+    return {
+      subject: `${subSell}`,
+      body: `${greeting}\n\nI own ${obSell} and it's currently available. ${priceLine} Let me know if it's relevant to ${obTarget} — happy to chat.\n\n${signOff}`,
+    };
+  }
+
+  if (style === "soft_inquiry") {
+    return {
+      subject: `Quick question about ${subSell}`,
+      body: `${greeting}\n\nI'm the current owner of ${obSell}. Since you operate ${obTarget}, I wanted to ask — would acquiring ${obSell} ever make sense for your brand or a future project?\n\nNo pressure either way, just checking with you directly before exploring other options.\n\nBest,\n${signOff}`,
+    };
+  }
+
+  if (style === "quick_sale") {
+    return {
+      subject: `${subSell} — priced to move`,
+      body: `${greeting}\n\nI'm trimming down my personal domain portfolio and offering ${obSell} directly to end users. ${priceLine}\n\nGiven your presence at ${obTarget}, I thought I'd share it with you directly for a straightforward, fast transfer. You can open ${obSell} in your browser to grab it now, or reply here if you'd like to discuss.\n\nBest,\n${signOff}`,
+    };
+  }
+
+  if (style === "brand_upgrade") {
+    return {
+      subject: `${subSell} — brand upgrade for ${obTarget}?`,
+      body: `${greeting}\n\nI own ${obSell} and wanted to reach out because you operate on ${obTarget}. Securing ${obSell} can help cut down type-in traffic leakage, prevent email misroutes, and present a cleaner brand as you grow.\n\n${priceLine} You can visit ${obSell} directly in your browser to see the listing, or reply here if you'd like to talk through a transfer.\n\nBest regards,\n${signOff}`,
     };
   }
 
@@ -163,16 +212,24 @@ export async function generatePersonalizedPitch(
     ? `\n- If the prospect is clearly NOT a potential buyer (e.g., an open-source app directory like F-Droid, a government/university portal, a news publisher, or completely unrelated), respond with a single line: SKIP: <brief reason>`
     : "";
 
+  const styleMeta = getOutreachStyleMeta(ctx.outreachStyle);
+  const customNote = sanitizeCustomInstructions(ctx.customInstructions);
+  const customNoteBlock = customNote
+    ? `\nUser-specific preference (follow unless it conflicts with safety rules below): ${customNote}`
+    : "";
+  const isSoftInquiry = styleMeta.id === "soft_inquiry";
+
   const prompt = ctx.isFollowUp
-    ? `Write a very brief, polite follow-up email (30-55 words) from the individual domain owner, ${signOff}.
-Domain for sale: "${obSell}"${ctx.askingPrice ? ` (asking $${ctx.askingPrice.toLocaleString("en-US")})` : ""}
+    ? `Write a very brief, polite follow-up email from the individual domain owner, ${signOff}.
+${styleMeta.followUpGuidance}${customNoteBlock}
+Domain for sale: "${obSell}"${!isSoftInquiry && ctx.askingPrice ? ` (asking $${ctx.askingPrice.toLocaleString("en-US")})` : ""}
 Prospect domain: "${obTarget}"
 Company name: ${ctx.companyName || "unknown"}
 
 Rules:
 - First-person singular ("I"). Do NOT mention any marketplace, broker, or company name.
-- 2-3 short sentences politely bumping the earlier note.
-- Mention they can visit "${obSell}" directly in their browser to buy it now, or reply with questions.
+- Politely bump the earlier note in plain text.
+- ${isSoftInquiry ? "Do not push price upfront — just ask if they'd like to chat." : `Mention they can visit "${obSell}" directly in their browser to buy it now, or reply with questions.`}
 - No pressure, no urgency, no hype, NO raw URLs or clickable links.
 - Do NOT use the word "escrow".
 - Sign off as "${signOff}".
@@ -181,8 +238,9 @@ Rules:
 Subject: Re: ${subSell}
 
 <body>`
-    : `Write a short, genuine, human-sounding cold outreach email (65-105 words) written directly by the individual owner of the domain, ${signOff}.
-Domain for sale: "${obSell}"${ctx.askingPrice ? ` (listed at $${ctx.askingPrice.toLocaleString("en-US")})` : " (open to offers)"}
+    : `Write a short, genuine, human-sounding cold outreach email (${styleMeta.wordTarget}) written directly by the individual owner of the domain, ${signOff}.
+${styleMeta.promptGuidance}${customNoteBlock}
+Domain for sale: "${obSell}"${isSoftInquiry ? "" : ctx.askingPrice ? ` (listed at $${ctx.askingPrice.toLocaleString("en-US")})` : " (open to offers)"}
 Prospect domain: "${obTarget}"
 Recipient email: ${ctx.targetEmail}
 Company / project name: ${ctx.companyName || "unknown"}
@@ -196,7 +254,7 @@ Rules:${skipRule}
 - Reference what they build naturally in 1 brief clause ONLY if company/summary info is provided (never invent details).
 - Clearly state why "${obSell}" is relevant (upgrade, cleaner brand, brand protection, or product match).
 - Calm, factual, respectful tone — NO hype, NO fake urgency, NO word "escrow".
-- Tell them they can visit "${obSell}" directly in their browser to buy it now, or reply directly with questions.
+- ${isSoftInquiry ? "End with a low-friction question without pushing a hard price or checkout link." : `Tell them they can visit "${obSell}" directly in their browser to buy it now, or reply directly with questions.`}
 - NO raw URLs (no http/https), NO HTML tags, NO markdown.
 - Always render both domains with &#46; in the body ("${obSell}", "${obTarget}") so email clients don't auto-link them.
 - In the Subject line, write "${subSell}" (spaced dot), clear and natural, under 60 chars.

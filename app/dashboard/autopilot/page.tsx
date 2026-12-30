@@ -12,6 +12,16 @@ import {
   Lock,
 } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
+import {
+  OUTREACH_STYLES,
+  PORTFOLIO_PRIORITIES,
+  getOutreachStyleMeta,
+  getPortfolioPriorityMeta,
+  normalizeOutreachStyle,
+  normalizePortfolioPriority,
+  type OutreachStyle,
+  type PortfolioPriority,
+} from "@/lib/outbound/strategies";
 
 const ALL_SCOPES = [
   { id: "taken_tlds", label: "Taken TLDs" },
@@ -48,6 +58,11 @@ export default function AutopilotPage() {
   const [skipTrademarks, setSkipTrademarks] = useState(true);
   const [exclusionsText, setExclusionsText] = useState("");
   const [scopes, setScopes] = useState<string[]>(ALL_SCOPES.map((s) => s.id));
+  const [queuePriority, setQueuePriority] =
+    useState<PortfolioPriority>("soonest_expiring");
+  const [outreachStyle, setOutreachStyle] =
+    useState<OutreachStyle>("direct_owner");
+  const [customInstructions, setCustomInstructions] = useState("");
   const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -77,6 +92,9 @@ export default function AutopilotPage() {
         setSkipTrademarks(c.skipTrademarks ?? true);
         setExclusionsText((c.excludedPatterns || []).join("\n"));
         setScopes(c.scopes?.length ? c.scopes : ALL_SCOPES.map((s) => s.id));
+        setQueuePriority(normalizePortfolioPriority(c.queuePriority));
+        setOutreachStyle(normalizeOutreachStyle(c.outreachStyle));
+        setCustomInstructions(c.customInstructions || "");
       }
     } catch (e: unknown) {
       setNotice({ type: "err", text: e instanceof Error ? e.message : "Load failed" });
@@ -111,6 +129,9 @@ export default function AutopilotPage() {
             .map((s) => s.trim())
             .filter(Boolean),
           scopes,
+          queuePriority,
+          outreachStyle,
+          customInstructions: customInstructions.trim() || null,
         }),
       });
       const data = await res.json();
@@ -153,7 +174,7 @@ export default function AutopilotPage() {
             24/7 Portfolio Autopilot
           </h1>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            Automatically pitches your portfolio soonest-expiring first, pauses sold/delisted names, and enforces trademark safety.
+            Automatically pitches your portfolio using your chosen priority order and AI outreach playbook, pauses sold/delisted names, and enforces trademark safety.
           </p>
         </div>
       </div>
@@ -366,6 +387,62 @@ export default function AutopilotPage() {
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               Skip trademark/risky domains
             </label>
+          </div>
+        </div>
+
+        <div className="grid gap-4 border-t border-zinc-200 pt-5 sm:grid-cols-2 dark:border-white/10">
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-zinc-500">
+              Domain Queue Priority
+            </label>
+            <select
+              value={queuePriority}
+              onChange={(e) =>
+                setQueuePriority(e.target.value as PortfolioPriority)
+              }
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-zinc-900 dark:text-white"
+            >
+              {PORTFOLIO_PRIORITIES.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+              {getPortfolioPriorityMeta(queuePriority).description}
+            </p>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-zinc-500">
+              AI Outreach Playbook
+            </label>
+            <select
+              value={outreachStyle}
+              onChange={(e) => setOutreachStyle(e.target.value as OutreachStyle)}
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-zinc-900 dark:text-white"
+            >
+              {OUTREACH_STYLES.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.label}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+              {getOutreachStyleMeta(outreachStyle).description}
+            </p>
+          </div>
+          <div className="sm:col-span-2">
+            <label className="mb-1.5 block text-xs font-medium text-zinc-500">
+              Custom AI Instructions (optional)
+            </label>
+            <textarea
+              rows={2}
+              maxLength={400}
+              value={customInstructions}
+              onChange={(e) => setCustomInstructions(e.target.value)}
+              placeholder="e.g. Keep the tone casual and founder-to-founder; mention lease-to-own options are available if asked."
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/10 dark:bg-white/5 dark:text-white"
+            />
           </div>
         </div>
 

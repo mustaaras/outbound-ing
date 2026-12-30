@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getAuthedUser } from "@/lib/auth-helper";
 import { encryptSecret, safeDecrypt } from "@/lib/crypto";
 import { testMarketplaceCredentials } from "@/lib/marketplace-import";
+import { normalizePortfolioPriority } from "@/lib/outbound/strategies";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,7 @@ export async function GET() {
   const row = await db.user.findUnique({
     where: { id: user.id },
     select: {
+      syncPriority: true,
       spaceshipApiKey: true,
       spaceshipApiSecret: true,
       spaceshipLastSyncAt: true,
@@ -33,6 +35,7 @@ export async function GET() {
 
   return NextResponse.json({
     marketplaceSyncEnabled: user.plan.marketplaceSyncEnabled,
+    syncPriority: normalizePortfolioPriority(row?.syncPriority),
     spaceship: {
       connected: Boolean(row?.spaceshipApiKey && row?.spaceshipApiSecret),
       maskedKey: maskSecret(row?.spaceshipApiKey),
@@ -54,6 +57,17 @@ export async function PUT(req: Request) {
     }
 
     const body = await req.json();
+
+    // Standalone sync priority update (no provider credentials change)
+    if (body?.syncPriority !== undefined && !body?.provider) {
+      const nextPriority = normalizePortfolioPriority(body.syncPriority);
+      await db.user.update({
+        where: { id: user.id },
+        data: { syncPriority: nextPriority },
+      });
+      return NextResponse.json({ success: true, syncPriority: nextPriority });
+    }
+
     const provider = body?.provider;
     if (provider !== "spaceship" && provider !== "afternic") {
       return NextResponse.json(

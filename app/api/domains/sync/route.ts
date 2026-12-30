@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
 import { getAuthedUser } from "@/lib/auth-helper";
 import {
   syncUserMarketplaceDomains,
   type MarketplaceProvider,
 } from "@/lib/marketplace-import";
+import { normalizePortfolioPriority } from "@/lib/outbound/strategies";
 
 export async function POST(req: Request) {
   try {
@@ -37,7 +39,20 @@ export async function POST(req: Request) {
       );
     }
 
-    const results = await syncUserMarketplaceDomains(user.id, providers);
+    let priorityOverride = undefined;
+    if (body?.priority !== undefined) {
+      priorityOverride = normalizePortfolioPriority(body.priority);
+      await db.user.update({
+        where: { id: user.id },
+        data: { syncPriority: priorityOverride },
+      });
+    }
+
+    const results = await syncUserMarketplaceDomains(
+      user.id,
+      providers,
+      priorityOverride
+    );
     return NextResponse.json({ success: true, results });
   } catch (err: unknown) {
     console.error("[Domains Sync] Error:", err);

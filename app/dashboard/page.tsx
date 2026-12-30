@@ -23,6 +23,11 @@ import {
   Mail,
   AlertCircle,
 } from "lucide-react";
+import {
+  OUTREACH_STYLES,
+  getOutreachStyleMeta,
+  type OutreachStyle,
+} from "@/lib/outbound/strategies";
 
 const ALL_SCOPES = [
   { id: "taken_tlds", label: "Taken TLDs" },
@@ -57,6 +62,8 @@ interface Campaign {
   sellDomain: string | null;
   askingPrice: number | null;
   mode: string;
+  outreachStyle?: string;
+  customInstructions?: string | null;
   phase: string;
   status: string;
   createdAt: string;
@@ -133,6 +140,9 @@ function CampaignsInner() {
   const [seedDomain, setSeedDomain] = useState(searchParams.get("domain") || "");
   const [askingPrice, setAskingPrice] = useState(searchParams.get("price") || "");
   const [mode, setMode] = useState<"autopilot" | "review">("review");
+  const [outreachStyle, setOutreachStyle] = useState<OutreachStyle>("direct_owner");
+  const [customInstructions, setCustomInstructions] = useState("");
+  const [showInstructions, setShowInstructions] = useState(false);
   const [minFitScore, setMinFitScore] = useState("45");
   const [selectedScopes, setSelectedScopes] = useState<string[]>(
     ALL_SCOPES.map((s) => s.id)
@@ -212,6 +222,8 @@ function CampaignsInner() {
           seedDomain: seedDomain.trim(),
           askingPrice: askingPrice.trim() ? Number(askingPrice) : null,
           mode,
+          outreachStyle,
+          customInstructions: customInstructions.trim() || null,
           minFitScore: Number(minFitScore) || 45,
           scopes: selectedScopes,
         }),
@@ -222,6 +234,7 @@ function CampaignsInner() {
       } else {
         setSeedDomain("");
         setAskingPrice("");
+        setCustomInstructions("");
         setExpandedId(data.campaignId);
         await fetchCampaigns();
       }
@@ -453,6 +466,52 @@ function CampaignsInner() {
             );
           })}
         </div>
+
+        <div className="mt-3 grid gap-3 border-t border-zinc-200 pt-3 sm:grid-cols-12 dark:border-white/10">
+          <div className="sm:col-span-5">
+            <label className="mb-1 block text-[11px] font-medium text-zinc-500">
+              AI Outreach Playbook
+            </label>
+            <select
+              value={outreachStyle}
+              onChange={(e) => setOutreachStyle(e.target.value as OutreachStyle)}
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/10 dark:bg-zinc-900 dark:text-white"
+            >
+              {OUTREACH_STYLES.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.label}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+              {getOutreachStyleMeta(outreachStyle).description}
+            </p>
+          </div>
+          <div className="sm:col-span-7">
+            <button
+              type="button"
+              onClick={() => setShowInstructions((v) => !v)}
+              className="mb-1 inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+            >
+              {showInstructions ? (
+                <ChevronUp className="h-3 w-3" />
+              ) : (
+                <ChevronDown className="h-3 w-3" />
+              )}
+              Custom AI instructions (optional)
+            </button>
+            {showInstructions && (
+              <textarea
+                rows={2}
+                maxLength={400}
+                value={customInstructions}
+                onChange={(e) => setCustomInstructions(e.target.value)}
+                placeholder="e.g. Mention we also accept payment plans or keep it casual and direct."
+                className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/10 dark:bg-white/5 dark:text-white"
+              />
+            )}
+          </div>
+        </div>
       </form>
 
       {/* Live Agent Terminal */}
@@ -543,6 +602,11 @@ function CampaignsInner() {
                       <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium uppercase text-zinc-500 dark:bg-white/10 dark:text-zinc-400">
                         {camp.mode}
                       </span>
+                      {camp.outreachStyle && (
+                        <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                          {getOutreachStyleMeta(camp.outreachStyle).badge}
+                        </span>
+                      )}
                       {camp.askingPrice ? (
                         <span className="text-xs font-medium text-emerald-500">
                           ${camp.askingPrice.toLocaleString("en-US")}

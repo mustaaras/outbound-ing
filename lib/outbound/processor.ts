@@ -11,6 +11,14 @@ import {
 } from "@/lib/outbound/scraper";
 import { generatePersonalizedPitch } from "@/lib/outbound/ai";
 import {
+  normalizeOutreachStyle,
+  normalizePortfolioPriority,
+  prismaOrderByForPriority,
+  sanitizeCustomInstructions,
+  type OutreachStyle,
+  type PortfolioPriority,
+} from "@/lib/outbound/strategies";
+import {
   getDecryptedUserMailboxes,
   sendOutboundEmail,
   type DecryptedMailbox,
@@ -282,6 +290,9 @@ export interface AutopilotConfigData {
   skipTrademarks: boolean;
   excludedPatterns: string[];
   scopes: string[];
+  queuePriority: PortfolioPriority;
+  outreachStyle: OutreachStyle;
+  customInstructions: string | null;
 }
 
 export interface PortfolioAutopilotSummary {
@@ -305,6 +316,9 @@ export function getDefaultAutopilotConfig(): AutopilotConfigData {
     skipTrademarks: true,
     excludedPatterns: [],
     scopes: [...DEFAULT_AUTOPILOT_SCOPES],
+    queuePriority: "soonest_expiring",
+    outreachStyle: "direct_owner",
+    customInstructions: null,
   };
 }
 
@@ -324,6 +338,9 @@ export async function getPortfolioAutopilotSummaryForUser(
         skipTrademarks: row.skipTrademarks,
         excludedPatterns: row.excludedPatterns,
         scopes: row.scopes,
+        queuePriority: normalizePortfolioPriority(row.queuePriority),
+        outreachStyle: normalizeOutreachStyle(row.outreachStyle),
+        customInstructions: sanitizeCustomInstructions(row.customInstructions),
       }
     : getDefaultAutopilotConfig();
 
@@ -341,11 +358,7 @@ export async function getPortfolioAutopilotSummaryForUser(
         ],
       },
       select: { name: true, askingPrice: true, expiresAt: true },
-      orderBy: [
-        { expiresAt: { sort: "asc", nulls: "last" } },
-        { askingPrice: { sort: "desc", nulls: "last" } },
-        { createdAt: "asc" },
-      ],
+      orderBy: prismaOrderByForPriority(config.queuePriority),
     }),
     db.outboundCampaign.findMany({
       where: { userId, sellDomain: { not: null } },
@@ -540,6 +553,9 @@ async function executePortfolioAutopilot(): Promise<OutboundAction[]> {
     if (mailboxCount === 0) continue;
 
     const minPrice = Math.max(0, cfg.minDomainPrice || 0);
+    const queuePriority = normalizePortfolioPriority(cfg.queuePriority);
+    const outreachStyle = normalizeOutreachStyle(cfg.outreachStyle);
+    const customInstructions = sanitizeCustomInstructions(cfg.customInstructions);
     const [activeDomains, existingCampaigns] = await Promise.all([
       db.portfolioDomain.findMany({
         where: {
@@ -551,11 +567,7 @@ async function executePortfolioAutopilot(): Promise<OutboundAction[]> {
           ],
         },
         select: { name: true, askingPrice: true, expiresAt: true },
-        orderBy: [
-          { expiresAt: { sort: "asc", nulls: "last" } },
-          { askingPrice: { sort: "desc", nulls: "last" } },
-          { createdAt: "asc" },
-        ],
+        orderBy: prismaOrderByForPriority(queuePriority),
       }),
       db.outboundCampaign.findMany({
         where: { userId, sellDomain: { not: null } },
@@ -607,6 +619,8 @@ async function executePortfolioAutopilot(): Promise<OutboundAction[]> {
         followUpEnabled: cfg.followUpEnabled,
         followUpDelayDays,
         minFitScore,
+        outreachStyle,
+        customInstructions,
         status: "running",
       },
     });
@@ -855,6 +869,8 @@ async function executeSendPhase(batchSize: number): Promise<OutboundAction[]> {
             askingPrice: true,
             followUpEnabled: true,
             followUpDelayDays: true,
+            outreachStyle: true,
+            customInstructions: true,
           },
         },
       },
@@ -882,6 +898,8 @@ async function executeSendPhase(batchSize: number): Promise<OutboundAction[]> {
               askingPrice: true,
               followUpEnabled: true,
               followUpDelayDays: true,
+              outreachStyle: true,
+              customInstructions: true,
             },
           },
         },
@@ -1057,6 +1075,8 @@ async function executeSendPhase(batchSize: number): Promise<OutboundAction[]> {
           angle: job.angle,
           sourceNote: job.sourceNote,
           isFollowUp: true,
+          outreachStyle: job.campaign.outreachStyle,
+          customInstructions: job.campaign.customInstructions,
         });
         subject = followPitch.subject;
         body = followPitch.body;
@@ -1228,6 +1248,8 @@ async function executeEnrichPhase(
           askingPrice: true,
           mode: true,
           minFitScore: true,
+          outreachStyle: true,
+          customInstructions: true,
           analysis: true,
           user: { select: { name: true, senderName: true } },
         },
@@ -1468,6 +1490,8 @@ async function executeEnrichPhase(
         upgradeAngles: Array.isArray(analysisObj?.upgradeAngles)
           ? analysisObj.upgradeAngles
           : null,
+        outreachStyle: job.campaign.outreachStyle,
+        customInstructions: job.campaign.customInstructions,
       });
 
       if (pitch.skipped) {

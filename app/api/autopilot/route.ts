@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getAuthedUser } from "@/lib/auth-helper";
 import { ALL_CAMPAIGN_SCOPES } from "@/lib/outbound/scouts";
+import {
+  normalizeOutreachStyle,
+  normalizePortfolioPriority,
+  sanitizeCustomInstructions,
+} from "@/lib/outbound/strategies";
 import { getPortfolioAutopilotSummaryForUser } from "@/lib/outbound/processor";
 import { startOutboundWorker, triggerWorkerNow } from "@/lib/outbound/worker";
 
@@ -81,6 +86,11 @@ export async function PUT(req: Request) {
               (ALL_CAMPAIGN_SCOPES as readonly string[]).includes(s)
             )
         : [...ALL_CAMPAIGN_SCOPES];
+    const queuePriority = normalizePortfolioPriority(body?.queuePriority);
+    const outreachStyle = normalizeOutreachStyle(body?.outreachStyle);
+    const customInstructions = sanitizeCustomInstructions(
+      body?.customInstructions
+    );
 
     await db.autopilotConfig.upsert({
       where: { userId: user.id },
@@ -95,6 +105,9 @@ export async function PUT(req: Request) {
         skipTrademarks,
         excludedPatterns,
         scopes: scopes.length > 0 ? scopes : [...ALL_CAMPAIGN_SCOPES],
+        queuePriority,
+        outreachStyle,
+        customInstructions,
       },
       create: {
         userId: user.id,
@@ -108,6 +121,9 @@ export async function PUT(req: Request) {
         skipTrademarks,
         excludedPatterns,
         scopes: scopes.length > 0 ? scopes : [...ALL_CAMPAIGN_SCOPES],
+        queuePriority,
+        outreachStyle,
+        customInstructions,
       },
     });
 

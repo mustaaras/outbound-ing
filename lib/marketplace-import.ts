@@ -2,6 +2,11 @@ import crypto from "crypto";
 import { db } from "@/lib/db";
 import { safeDecrypt } from "@/lib/crypto";
 import { getEffectivePlan } from "@/lib/plans";
+import {
+  normalizePortfolioPriority,
+  sortDomainsByPriority,
+  type PortfolioPriority,
+} from "@/lib/outbound/strategies";
 
 export type MarketplaceProvider = "spaceship" | "afternic";
 
@@ -16,6 +21,7 @@ export interface ImportedMarketplaceDomain {
 export interface ProviderSyncSummary {
   provider: MarketplaceProvider;
   ok: boolean;
+  priority?: PortfolioPriority;
   totalRemote: number;
   added: number;
   updated: number;
@@ -446,7 +452,8 @@ async function syncSingleProvider(
   provider: MarketplaceProvider,
   apiKey: string,
   apiSecret: string,
-  maxDomains: number
+  maxDomains: number,
+  priority: PortfolioPriority
 ): Promise<ProviderSyncSummary> {
   const fetched =
     provider === "spaceship"
@@ -457,6 +464,7 @@ async function syncSingleProvider(
     return {
       provider,
       ok: false,
+      priority,
       totalRemote: 0,
       added: 0,
       updated: 0,
@@ -479,48 +487,95 @@ async function syncSingleProvider(
   });
   const existingByName = new Map(existingAll.map((d) => [d.name.toLowerCase(), d]));
 
-  let currentTotal = existingAll.length;
+  // Only active/paused domains count toward plan quota — sold/delisted free up slots
+  let activeUsed = existingAll.filter(
+    (d) => d.status !== "delisted" && d.status !== "sold"
+  ).length;
   let added = 0;
   let updated = 0;
   let skippedLimit = 0;
 
+  const newItems: ImportedMarketplaceDomain[] = [];
+  const relistItems: Array<{
+    item: ImportedMarketplaceDomain;
+    existing: (typeof existingAll)[number];
+  }> = [];
+
   for (const item of remoteMap.values()) {
     const existing = existingByName.get(item.name);
     if (existing) {
-      await db.portfolioDomain.update({
-        where: { id: existing.id },
-        data: {
-          askingPrice: item.askingPrice ?? existing.askingPrice,
-          minOfferPrice: item.minOfferPrice,
-          expiresAt: item.expiresAt ?? existing.expiresAt,
-          externalId: item.externalId,
-          status: existing.status === "paused" ? "paused" : "active",
-          source: existing.source === "manual" || existing.source === "bulk" ? provider : existing.source,
-          lastSyncedAt: now,
-        },
-      });
-      updated++;
-    } else {
-      if (currentTotal >= maxDomains) {
-        skippedLimit++;
-        continue;
+      if (existing.status === "delisted" || existing.status === "sold") {
+        relistItems.push({ item, existing });
+      } else {
+        await db.portfolioDomain.update({
+          where: { id: existing.id },
+          data: {
+            askingPrice: item.askingPrice ?? existing.askingPrice,
+            minOfferPrice: item.minOfferPrice,
+            expiresAt: item.expiresAt ?? existing.expiresAt,
+            externalId: item.externalId,
+            status: existing.status === "paused" ? "paused" : "active",
+            source: existing.source === "manual" || existing.source === "bulk" ? provider : existing.source,
+            lastSyncedAt: now,
+          },
+        });
+        updated++;
       }
-      await db.portfolioDomain.create({
-        data: {
-          userId,
-          name: item.name,
-          askingPrice: item.askingPrice,
-          minOfferPrice: item.minOfferPrice,
-          expiresAt: item.expiresAt,
-          source: provider,
-          status: "active",
-          externalId: item.externalId,
-          lastSyncedAt: now,
-        },
-      });
-      currentTotal++;
-      added++;
+    } else {
+      newItems.push(item);
     }
+  }
+
+  // Sort new & re-listed remote domains using the user's chosen priority before capping
+  const sortedRelists = sortDomainsByPriority(
+    relistItems.map((r) => ({
+      ...r.item,
+      _existing: r.existing,
+    })),
+    priority
+  );
+  for (const r of sortedRelists) {
+    if (activeUsed >= maxDomains) {
+      skippedLimit++;
+      continue;
+    }
+    await db.portfolioDomain.update({
+      where: { id: r._existing.id },
+      data: {
+        askingPrice: r.askingPrice ?? r._existing.askingPrice,
+        minOfferPrice: r.minOfferPrice,
+        expiresAt: r.expiresAt ?? r._existing.expiresAt,
+        externalId: r.externalId,
+        status: "active",
+        source: r._existing.source === "manual" || r._existing.source === "bulk" ? provider : r._existing.source,
+        lastSyncedAt: now,
+      },
+    });
+    activeUsed++;
+    updated++;
+  }
+
+  const sortedNew = sortDomainsByPriority(newItems, priority);
+  for (const item of sortedNew) {
+    if (activeUsed >= maxDomains) {
+      skippedLimit++;
+      continue;
+    }
+    await db.portfolioDomain.create({
+      data: {
+        userId,
+        name: item.name,
+        askingPrice: item.askingPrice,
+        minOfferPrice: item.minOfferPrice,
+        expiresAt: item.expiresAt,
+        source: provider,
+        status: "active",
+        externalId: item.externalId,
+        lastSyncedAt: now,
+      },
+    });
+    activeUsed++;
+    added++;
   }
 
   // Mark previously synced domains from this provider that are no longer actively listed as delisted
@@ -588,6 +643,7 @@ async function syncSingleProvider(
   return {
     provider,
     ok: true,
+    priority,
     totalRemote: remoteMap.size,
     added,
     updated,
@@ -603,7 +659,8 @@ async function syncSingleProvider(
  */
 export async function syncUserMarketplaceDomains(
   userId: string,
-  providers: MarketplaceProvider[] = ["spaceship", "afternic"]
+  providers: MarketplaceProvider[] = ["spaceship", "afternic"],
+  priorityOverride?: PortfolioPriority
 ): Promise<ProviderSyncSummary[]> {
   const user = await db.user.findUnique({
     where: { id: userId },
@@ -611,6 +668,7 @@ export async function syncUserMarketplaceDomains(
       email: true,
       planTier: true,
       subscriptionStatus: true,
+      syncPriority: true,
       spaceshipApiKey: true,
       spaceshipApiSecret: true,
       afternicApiKey: true,
@@ -620,6 +678,7 @@ export async function syncUserMarketplaceDomains(
   if (!user) throw new Error("User not found");
 
   const plan = getEffectivePlan(user);
+  const priority = priorityOverride ?? normalizePortfolioPriority(user.syncPriority);
   const results: ProviderSyncSummary[] = [];
 
   for (const provider of Array.from(new Set(providers))) {
@@ -636,6 +695,7 @@ export async function syncUserMarketplaceDomains(
       results.push({
         provider,
         ok: false,
+        priority,
         totalRemote: 0,
         added: 0,
         updated: 0,
@@ -647,7 +707,9 @@ export async function syncUserMarketplaceDomains(
       continue;
     }
 
-    results.push(await syncSingleProvider(userId, provider, key, secret, plan.maxDomains));
+    results.push(
+      await syncSingleProvider(userId, provider, key, secret, plan.maxDomains, priority)
+    );
   }
 
   return results;
