@@ -30,8 +30,9 @@ import {
 } from "@/lib/outbound/verifier";
 import { syncAllActiveUsersImap } from "@/lib/outbound/imap-sync";
 
-export const MIN_SEND_GAP_SECONDS =
-  Number(process.env.OUTBOUND_SEND_GAP_SECONDS) || 15;
+export const MIN_SEND_GAP_SECONDS = 180; // Hard 3-minute floor across all plans
+export const DEFAULT_SEND_GAP_SECONDS = 300; // Safe 5-minute default
+export const MAX_SEND_GAP_SECONDS = 3600; // 60-minute max
 export const DEFAULT_AUTOPILOT_SCOPES = [...ALL_CAMPAIGN_SCOPES];
 export const DAILY_SEND_CAP = Math.max(
   1,
@@ -213,10 +214,14 @@ async function getSendGapStatusForUser(
 export function getEffectiveSendGapSeconds(
   autopilot?: { enabled?: boolean; sendGapSeconds?: number } | null
 ): number {
-  if (autopilot?.enabled && autopilot.sendGapSeconds && autopilot.sendGapSeconds >= 10) {
-    return autopilot.sendGapSeconds;
+  const configured = Number(autopilot?.sendGapSeconds);
+  if (Number.isFinite(configured) && configured > 0) {
+    return Math.max(
+      MIN_SEND_GAP_SECONDS,
+      Math.min(MAX_SEND_GAP_SECONDS, Math.round(configured))
+    );
   }
-  return MIN_SEND_GAP_SECONDS;
+  return DEFAULT_SEND_GAP_SECONDS;
 }
 
 export function getEffectiveDailyCapForUser(
@@ -1095,7 +1100,7 @@ async function executeSendPhase(batchSize: number): Promise<OutboundAction[]> {
 
       const sentAt = new Date();
       lastSentByUser.set(userId, sentAt);
-      const jitterMs = Math.floor(Math.random() * 6000);
+      const jitterMs = 15_000 + Math.floor(Math.random() * 45_000);
       nextSendAllowedByUser.set(
         userId,
         new Date(sentAt.getTime() + sendGapSeconds * 1000 + jitterMs)

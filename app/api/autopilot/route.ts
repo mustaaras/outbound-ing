@@ -7,7 +7,12 @@ import {
   normalizePortfolioPriority,
   sanitizeCustomInstructions,
 } from "@/lib/outbound/strategies";
-import { getPortfolioAutopilotSummaryForUser } from "@/lib/outbound/processor";
+import {
+  DEFAULT_SEND_GAP_SECONDS,
+  MAX_SEND_GAP_SECONDS,
+  MIN_SEND_GAP_SECONDS,
+  getPortfolioAutopilotSummaryForUser,
+} from "@/lib/outbound/processor";
 import { startOutboundWorker, triggerWorkerNow } from "@/lib/outbound/worker";
 
 export const dynamic = "force-dynamic";
@@ -49,8 +54,11 @@ export async function PUT(req: Request) {
     }
 
     const sendGapSeconds = Math.max(
-      30,
-      Math.min(3600, Number(body?.sendGapSeconds) || 300)
+      MIN_SEND_GAP_SECONDS,
+      Math.min(
+        MAX_SEND_GAP_SECONDS,
+        Number(body?.sendGapSeconds) || DEFAULT_SEND_GAP_SECONDS
+      )
     );
     const dailySendCap = Math.max(
       1,

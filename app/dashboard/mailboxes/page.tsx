@@ -49,8 +49,12 @@ interface Preset {
   imapHost: string;
   imapPort: number;
   tip: string;
+  steps?: string[];
   helpUrl?: string;
   helpLinkText?: string;
+  secondaryHelpUrl?: string;
+  secondaryHelpText?: string;
+  workspaceTip?: string;
   hidden?: boolean;
 }
 
@@ -445,19 +449,49 @@ export default function MailboxesPage() {
                 ))}
             </div>
 
-            {currentPreset?.tip && (
-              <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300">
-                <p>{currentPreset.tip}</p>
-                {currentPreset.helpUrl && (
-                  <a
-                    href={currentPreset.helpUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-1.5 inline-flex items-center gap-1 font-semibold text-emerald-700 underline hover:text-emerald-900 dark:text-emerald-200 dark:hover:text-white"
-                  >
-                    {currentPreset.helpLinkText || "Open setup guide"}
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
+            {(currentPreset?.tip || currentPreset?.steps?.length) && (
+              <div className="mt-3 space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-200">
+                {currentPreset.steps && currentPreset.steps.length > 0 ? (
+                  <ol className="list-decimal space-y-1 pl-4 leading-relaxed">
+                    {currentPreset.steps.map((step, i) => (
+                      <li key={i}>{step}</li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p>{currentPreset.tip}</p>
+                )}
+
+                {(currentPreset.secondaryHelpUrl || currentPreset.helpUrl) && (
+                  <div className="flex flex-wrap gap-x-4 gap-y-1.5 pt-0.5">
+                    {currentPreset.secondaryHelpUrl && (
+                      <a
+                        href={currentPreset.secondaryHelpUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-emerald-700 underline hover:text-emerald-950 dark:text-emerald-300 dark:hover:text-white"
+                      >
+                        {currentPreset.secondaryHelpText || "Security settings"}
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                    {currentPreset.helpUrl && (
+                      <a
+                        href={currentPreset.helpUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-emerald-700 underline hover:text-emerald-950 dark:text-emerald-300 dark:hover:text-white"
+                      >
+                        {currentPreset.helpLinkText || "Open setup guide"}
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+                )}
+
+                {currentPreset.workspaceTip && (
+                  <p className="border-t border-emerald-200/80 pt-1.5 text-[11px] leading-relaxed text-emerald-800/90 dark:border-emerald-500/20 dark:text-emerald-200/80">
+                    {currentPreset.workspaceTip}
+                  </p>
                 )}
               </div>
             )}

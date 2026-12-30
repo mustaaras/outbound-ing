@@ -49,7 +49,7 @@ export default function AutopilotPage() {
   } | null>(null);
 
   const [enabled, setEnabled] = useState(false);
-  const [sendGapSeconds, setSendGapSeconds] = useState(300);
+  const [sendGapMinutes, setSendGapMinutes] = useState(5);
   const [dailySendCap, setDailySendCap] = useState(60);
   const [minFitScore, setMinFitScore] = useState(70);
   const [followUpEnabled, setFollowUpEnabled] = useState(true);
@@ -83,7 +83,9 @@ export default function AutopilotPage() {
       const c = data.config;
       if (c) {
         setEnabled(Boolean(c.enabled));
-        setSendGapSeconds(c.sendGapSeconds ?? 300);
+        setSendGapMinutes(
+          Math.max(3, Math.round((c.sendGapSeconds ?? 300) / 60))
+        );
         setDailySendCap(c.dailySendCap ?? data.plan?.dailySendCap ?? 60);
         setMinFitScore(c.minFitScore ?? 70);
         setFollowUpEnabled(c.followUpEnabled ?? true);
@@ -117,7 +119,8 @@ export default function AutopilotPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           enabled,
-          sendGapSeconds: Number(sendGapSeconds),
+          sendGapSeconds:
+            Math.max(3, Math.min(60, Number(sendGapMinutes) || 5)) * 60,
           dailySendCap: Number(dailySendCap),
           minFitScore: Number(minFitScore),
           followUpEnabled,
@@ -305,16 +308,19 @@ export default function AutopilotPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <label className="mb-1.5 block text-xs font-medium text-zinc-500">
-              Send Gap (seconds)
+              Send Gap (minutes, min 3)
             </label>
             <input
               type="number"
-              min={30}
-              max={3600}
-              value={sendGapSeconds}
-              onChange={(e) => setSendGapSeconds(Number(e.target.value))}
+              min={3}
+              max={60}
+              value={sendGapMinutes}
+              onChange={(e) => setSendGapMinutes(Number(e.target.value))}
               className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
             />
+            <p className="mt-1 text-[11px] text-zinc-500">
+              Hard 3-min floor + 15–60s random jitter on all campaigns.
+            </p>
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-medium text-zinc-500">

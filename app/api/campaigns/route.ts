@@ -5,6 +5,9 @@ import { ALL_CAMPAIGN_SCOPES } from "@/lib/outbound/scouts";
 import { getConfiguredLlmInfo, getLlmStats } from "@/lib/outbound/llm";
 import { getUserMailboxes } from "@/lib/outbound/mailer";
 import {
+  DEFAULT_SEND_GAP_SECONDS,
+  MAX_SEND_GAP_SECONDS,
+  MIN_SEND_GAP_SECONDS,
   dailySentCountForUser,
   getEffectiveDailyCapForUser,
   getEffectiveSendGapSeconds,
@@ -441,6 +444,27 @@ export async function PATCH(req: Request) {
         result,
         imapSync: getImapSyncStatusForUser(user.id),
       });
+    }
+
+    if (action === "set_send_gap") {
+      const raw = Number(body?.sendGapSeconds);
+      const sendGapSeconds = Math.max(
+        MIN_SEND_GAP_SECONDS,
+        Math.min(
+          MAX_SEND_GAP_SECONDS,
+          Number.isFinite(raw) && raw > 0 ? Math.round(raw) : DEFAULT_SEND_GAP_SECONDS
+        )
+      );
+      await db.autopilotConfig.upsert({
+        where: { userId: user.id },
+        update: { sendGapSeconds },
+        create: {
+          userId: user.id,
+          enabled: false,
+          sendGapSeconds,
+        },
+      });
+      return NextResponse.json({ success: true, sendGapSeconds });
     }
 
     // Verify ownership for any job-level action

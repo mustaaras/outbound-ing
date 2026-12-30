@@ -22,8 +22,12 @@ export interface MailboxPreset {
   imapHost: string;
   imapPort: number;
   tip: string;
+  steps?: string[];
   helpUrl?: string;
   helpLinkText?: string;
+  secondaryHelpUrl?: string;
+  secondaryHelpText?: string;
+  workspaceTip?: string;
   hidden?: boolean;
 }
 
@@ -38,9 +42,18 @@ export const MAILBOX_PRESETS: Record<MailboxProvider, MailboxPreset> = {
     smtpSecure: false,
     imapHost: "imap.gmail.com",
     imapPort: 993,
-    tip: "Enable 2-Step Verification and generate a 16-character Google App Password (no spaces needed).",
+    tip: "Enable 2-Step Verification and generate a 16-character Google App Password (spaces are fine).",
+    steps: [
+      "Turn ON 2-Step Verification in Google Security (Google hides App Passwords until 2FA is enabled).",
+      "Open Google App Passwords below — if it redirects, search \"App passwords\" in the top bar of your Google Account.",
+      "Enter \"outbound.ing\" as the App name, click Create, and paste the 16-character password below (spaces are fine).",
+    ],
+    secondaryHelpUrl: "https://myaccount.google.com/security",
+    secondaryHelpText: "1. Enable 2-Step Verification",
     helpUrl: "https://myaccount.google.com/apppasswords",
-    helpLinkText: "Generate Google App Password ↗",
+    helpLinkText: "2. Open Google App Passwords",
+    workspaceTip:
+      "Using Google Workspace? If App Passwords says unavailable, enable \"Allow users to turn on 2-Step Verification\" under admin.google.com → Security → Authentication.",
   },
   spacemail: {
     id: "spacemail",
@@ -53,6 +66,10 @@ export const MAILBOX_PRESETS: Record<MailboxProvider, MailboxPreset> = {
     imapHost: "mail.spacemail.com",
     imapPort: 993,
     tip: "Spaceship Spacemail works out of the box — enter your Spacemail mailbox password (not your Spaceship login).",
+    steps: [
+      "Enter your full Spacemail address (e.g. you@yourdomain.com).",
+      "Paste your Spacemail mailbox password (not your main Spaceship account login). IMAP/SMTP is enabled by default.",
+    ],
   },
   privateemail: {
     id: "privateemail",
@@ -65,6 +82,10 @@ export const MAILBOX_PRESETS: Record<MailboxProvider, MailboxPreset> = {
     imapHost: "mail.privateemail.com",
     imapPort: 993,
     tip: "Namecheap Private Email works out of the box — use your full email address and mailbox password.",
+    steps: [
+      "Enter your full Private Email address (e.g. you@yourdomain.com).",
+      "Paste your email mailbox password (make sure third-party app access is on in Private Email webmail settings).",
+    ],
   },
   zoho: {
     id: "zoho",
@@ -77,6 +98,10 @@ export const MAILBOX_PRESETS: Record<MailboxProvider, MailboxPreset> = {
     imapHost: "imap.zoho.com",
     imapPort: 993,
     tip: "Enable IMAP Access in Zoho Mail settings and paste an App-Specific Password.",
+    steps: [
+      "In Zoho Mail → Settings → Mail Accounts → IMAP Access, turn IMAP ON.",
+      "In Zoho Accounts → Security → App Passwords, generate a new password and paste it below.",
+    ],
   },
   fastmail: {
     id: "fastmail",
@@ -89,6 +114,10 @@ export const MAILBOX_PRESETS: Record<MailboxProvider, MailboxPreset> = {
     imapHost: "imap.fastmail.com",
     imapPort: 993,
     tip: "Create an App Password in Fastmail under Settings → Privacy & Security → Integrations.",
+    steps: [
+      "Go to Fastmail Settings → Privacy & Security → Integrations → New App Password.",
+      "Select \"SMTP\" & \"IMAP\" access, create it, and paste the generated password below.",
+    ],
   },
   custom: {
     id: "custom",
