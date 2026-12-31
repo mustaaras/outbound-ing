@@ -20,6 +20,7 @@ import {
   getNextDailyQuotaResetAt,
   getPortfolioAutopilotSummaryForUser,
   logOutboundEvent,
+  syncUserCapsForPlan,
 } from "@/lib/outbound/processor";
 import { checkDomainOutboundSafety } from "@/lib/outbound/trademark";
 import {
@@ -48,6 +49,15 @@ export async function GET() {
     }
 
     startOutboundWorker();
+
+    if (user.plan.id !== "free") {
+      const healed = await syncUserCapsForPlan(user.id, user.plan.id, {
+        onlyIfOlderThan: user.updatedAt,
+      });
+      if (healed) {
+        triggerWorkerNow();
+      }
+    }
 
     const [
       campaigns,

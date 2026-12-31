@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getAuthedUser } from "@/lib/auth-helper";
 import { encryptSecret, safeDecrypt } from "@/lib/crypto";
 import { HIGH_VOLUME_DAILY_CAP_THRESHOLD } from "@/lib/plans";
+import { syncUserCapsForPlan } from "@/lib/outbound/processor";
 import {
   formatSmtpAuthHint,
   getUserMailboxes,
@@ -20,6 +21,12 @@ export async function GET() {
   const user = await getAuthedUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  if (user.plan.id !== "free") {
+    await syncUserCapsForPlan(user.id, user.plan.id, {
+      onlyIfOlderThan: user.updatedAt,
+    });
   }
 
   const startOfDay = new Date();

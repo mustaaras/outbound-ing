@@ -434,7 +434,8 @@ export default function MailboxesPage() {
         mailboxes.some(
           (mb) =>
             mb.isActive &&
-            mb.sentToday >= Math.min(mb.dailyCap, maxPerMailboxCap)
+            mb.dailyCap >= maxPerMailboxCap &&
+            mb.sentToday >= maxPerMailboxCap
         ) && (
           <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center dark:border-amber-500/35 dark:bg-[#1a150b]">
             <div className="flex items-start gap-3">

@@ -16,6 +16,7 @@ export interface AuthedUser {
   stripeCustomerId: string | null;
   stripeSubscriptionId: string | null;
   currentPeriodEnd: Date | null;
+  updatedAt: Date;
   isAdmin: boolean;
   plan: PlanLimits;
 }
@@ -37,6 +38,7 @@ export async function getAuthedUser(): Promise<AuthedUser | null> {
       stripeCustomerId: true,
       stripeSubscriptionId: true,
       currentPeriodEnd: true,
+      updatedAt: true,
     },
   });
   if (!user) return null;

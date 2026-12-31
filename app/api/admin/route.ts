@@ -10,6 +10,7 @@ import {
 import {
   getNextDailyQuotaResetAt,
   getStartOfDailyQuotaWindow,
+  syncUserCapsForPlan,
 } from "@/lib/outbound/processor";
 import {
   getWorkerStatus,
@@ -389,6 +390,10 @@ export async function POST(req: Request) {
           subscriptionStatus: planTier === "free" ? null : "active",
         },
       });
+      if (planTier !== "free") {
+        await syncUserCapsForPlan(userId, planTier);
+        triggerWorkerNow();
+      }
       return NextResponse.json({
         success: true,
         message: `Updated user plan to ${PLANS[planTier].name}.`,

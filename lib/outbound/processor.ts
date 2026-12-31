@@ -1,6 +1,11 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { getEffectivePlan, HIGH_VOLUME_DAILY_CAP_THRESHOLD } from "@/lib/plans";
+import {
+  getEffectivePlan,
+  HIGH_VOLUME_DAILY_CAP_THRESHOLD,
+  PLANS,
+  type PlanTier,
+} from "@/lib/plans";
 import {
   analyzeDomain,
   expandDiscoveryForRound,
@@ -281,6 +286,50 @@ export function getEffectiveDailyCapForUser(
     return Math.max(1, Math.min(planDailyCap, Math.round(autopilotDailyCap)));
   }
   return planDailyCap;
+}
+
+export async function syncUserCapsForPlan(
+  userId: string,
+  planTier: PlanTier,
+  opts?: { onlyIfOlderThan?: Date }
+): Promise<boolean> {
+  if (planTier === "free") return false;
+
+  const targetPlan = PLANS[planTier];
+  const defaultPaidMailboxCap = Math.min(40, targetPlan.maxPerMailboxDailyCap);
+  const defaultPaidAutopilotCap = Math.min(
+    HIGH_VOLUME_DAILY_CAP_THRESHOLD,
+    targetPlan.dailySendCap
+  );
+  const timeFilter = opts?.onlyIfOlderThan
+    ? { updatedAt: { lt: opts.onlyIfOlderThan } }
+    : {};
+  const now = new Date();
+
+  const [mbRes, apRes] = await Promise.all([
+    db.outboundMailbox.updateMany({
+      where: {
+        userId,
+        dailyCap: { lte: PLANS.free.maxPerMailboxDailyCap },
+        ...timeFilter,
+      },
+      data: { dailyCap: defaultPaidMailboxCap, updatedAt: now },
+    }),
+    db.autopilotConfig.updateMany({
+      where: {
+        userId,
+        dailySendCap: { lte: PLANS.free.dailySendCap },
+        ...timeFilter,
+      },
+      data: { dailySendCap: defaultPaidAutopilotCap, updatedAt: now },
+    }),
+  ]);
+
+  const changed = mbRes.count > 0 || apRes.count > 0;
+  if (changed) {
+    quotaLoggedDayByUser.delete(userId);
+  }
+  return changed;
 }
 
 function getMailboxNextAllowedAt(

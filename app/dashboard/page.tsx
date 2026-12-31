@@ -521,7 +521,21 @@ function CampaignsInner() {
                     sent today)
                   </p>
                   <p className="text-xs text-amber-800/80 dark:text-amber-200/75">
-                    {canAddMore ? (
+                    {hasLowerConfiguredCap ? (
+                      <>
+                        Your connected mailbox is currently set to{" "}
+                        {system.activeMailboxCapacityToday ?? system.dailySentToday}
+                        /day, while your {system.planName || "current"} plan
+                        allows up to {perMailboxCap}/day per mailbox
+                        {maxMailboxes > 1
+                          ? ` (and up to ${maxMailboxes} mailboxes / ${system.planDailyCap ?? system.dailyCap}/day total)`
+                          : ""}
+                        . Raise your mailbox daily cap under Mailboxes to send
+                        more today, or sending will automatically resume{" "}
+                        <strong className="font-semibold">{resumeLabel}</strong>
+                        .
+                      </>
+                    ) : canAddMore ? (
                       <>
                         Each mailbox is capped at {perMailboxCap}/day for sender
                         safety and deliverability. Your{" "}
@@ -529,12 +543,8 @@ function CampaignsInner() {
                         {maxMailboxes} mailboxes (up to{" "}
                         {system.planDailyCap ?? system.dailyCap}/day total)
                         &mdash; add a {activeCount === 1 ? "second" : "new"}{" "}
-                        email address
-                        {hasLowerConfiguredCap
-                          ? " or raise your mailbox cap"
-                          : ""}{" "}
-                        to increase your daily rate today, or sending will
-                        automatically resume{" "}
+                        email address to increase your daily rate today, or
+                        sending will automatically resume{" "}
                         <strong className="font-semibold">{resumeLabel}</strong>
                         .
                       </>
@@ -550,7 +560,14 @@ function CampaignsInner() {
                   </p>
                 </div>
               </div>
-              {canAddMore ? (
+              {hasLowerConfiguredCap ? (
+                <Link
+                  href="/dashboard/mailboxes"
+                  className="shrink-0 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400"
+                >
+                  Raise Mailbox Cap
+                </Link>
+              ) : canAddMore ? (
                 <Link
                   href="/dashboard/mailboxes"
                   className="shrink-0 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400"

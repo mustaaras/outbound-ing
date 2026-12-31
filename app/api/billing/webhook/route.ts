@@ -7,6 +7,8 @@ import {
   isStripeKeyConfigured,
 } from "@/lib/stripe";
 import { PLANS } from "@/lib/plans";
+import { syncUserCapsForPlan } from "@/lib/outbound/processor";
+import { triggerWorkerNow } from "@/lib/outbound/worker";
 import { sendSubscriptionUpgradedEmail } from "@/lib/transactional-email";
 
 export const dynamic = "force-dynamic";
@@ -71,6 +73,8 @@ export async function POST(req: Request) {
             },
             select: { email: true, name: true },
           });
+          await syncUserCapsForPlan(userId, planKey);
+          triggerWorkerNow();
           const plan = PLANS[planKey];
           void sendSubscriptionUpgradedEmail({
             to: updatedUser.email,
@@ -132,6 +136,24 @@ export async function POST(req: Request) {
               stripeCustomerId: customerId,
             },
           });
+        }
+
+        if (updateData.planTier === "starter" || updateData.planTier === "pro") {
+          const affectedUsers = await db.user.findMany({
+            where: {
+              OR: [
+                { stripeCustomerId: customerId },
+                ...(sub.metadata?.userId ? [{ id: sub.metadata.userId }] : []),
+              ],
+            },
+            select: { id: true },
+          });
+          for (const u of affectedUsers) {
+            await syncUserCapsForPlan(u.id, updateData.planTier);
+          }
+          if (affectedUsers.length > 0) {
+            triggerWorkerNow();
+          }
         }
         break;
       }
