@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
+import Script from "next/script";
 import { ThemeProvider } from "@/components/theme-provider";
 import {
   COMPANY_NAME,
@@ -18,6 +19,7 @@ export const viewport: Viewport = {
 };
 
 const googleVerification = process.env.GOOGLE_SITE_VERIFICATION?.trim();
+const GA_MEASUREMENT_ID = "G-7C86NQPQLZ";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -101,6 +103,18 @@ export default function RootLayout({
       <body
         className={`${inter.className} min-h-dvh overflow-x-clip bg-zinc-50 text-zinc-900 antialiased dark:bg-[#0b0b0e] dark:text-zinc-100`}
       >
+        <Script
+          src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
+          strategy="afterInteractive"
+        />
+        <Script id="google-analytics" strategy="afterInteractive">
+          {`
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+            gtag('config', '${GA_MEASUREMENT_ID}');
+          `}
+        </Script>
         <ThemeProvider
           attribute="class"
           defaultTheme="dark"
