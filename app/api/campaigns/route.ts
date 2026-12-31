@@ -19,6 +19,7 @@ import {
   getEffectiveSendGapSeconds,
   getNextDailyQuotaResetAt,
   getPortfolioAutopilotSummaryForUser,
+  getStartOfDailyQuotaWindow,
   logOutboundEvent,
   syncUserCapsForPlan,
 } from "@/lib/outbound/processor";
@@ -221,6 +222,8 @@ export async function GET() {
           portfolioAutopilot.config.dailySendCap
         ),
         planDailyCap: user.plan.dailySendCap,
+        maxDiscoveryRounds: user.plan.maxDiscoveryRounds,
+        maxCampaignsPerDay: user.plan.maxCampaignsPerDay,
         planId: user.plan.id,
         planName: user.plan.name,
         nextQuotaResetAt: getNextDailyQuotaResetAt().toISOString(),
@@ -252,6 +255,27 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           error: `Your ${user.plan.name} plan allows up to ${user.plan.maxActiveCampaigns} active campaign(s). Pause/complete one or upgrade your plan.`,
+        },
+        { status: 403 }
+      );
+    }
+
+    const startOfDay = getStartOfDailyQuotaWindow();
+    const todayKey = startOfDay.toISOString().slice(0, 10);
+    const dbCreatedToday = await db.outboundCampaign.count({
+      where: { userId: user.id, createdAt: { gte: startOfDay } },
+    });
+    const storedToday =
+      user.campaignsCreatedDayKey === todayKey ? user.campaignsCreatedToday : 0;
+    const createdToday = Math.max(dbCreatedToday, storedToday);
+
+    if (
+      user.plan.maxCampaignsPerDay !== null &&
+      createdToday >= user.plan.maxCampaignsPerDay
+    ) {
+      return NextResponse.json(
+        {
+          error: `Your ${user.plan.name} plan allows up to ${user.plan.maxCampaignsPerDay} campaigns per day (deleting a campaign does not reset your daily limit). Upgrade to Starter or Pro for unlimited daily campaigns.`,
         },
         { status: 403 }
       );
@@ -387,6 +411,14 @@ export async function POST(req: Request) {
         },
       });
 
+      await db.user.update({
+        where: { id: user.id },
+        data: {
+          campaignsCreatedToday: createdToday + 1,
+          campaignsCreatedDayKey: todayKey,
+        },
+      });
+
       await logOutboundEvent(
         campaign.id,
         "info",
@@ -408,7 +440,7 @@ export async function POST(req: Request) {
           .map((d) => d.trim().toLowerCase())
           .filter((d) => d.length > 0 && d.includes("."))
       )
-    );
+    ).slice(0, user.plan.maxProspectsPerCampaign);
 
     const campaign = await db.outboundCampaign.create({
       data: {
@@ -441,6 +473,14 @@ export async function POST(req: Request) {
         scheduledFor: new Date(),
       })),
       skipDuplicates: true,
+    });
+
+    await db.user.update({
+      where: { id: user.id },
+      data: {
+        campaignsCreatedToday: createdToday + 1,
+        campaignsCreatedDayKey: todayKey,
+      },
     });
 
     await logOutboundEvent(
@@ -680,12 +720,19 @@ export async function PATCH(req: Request) {
         }
       }
       const meta = readDiscoveryMeta(camp.analysis);
-      if (meta.round >= MAX_MANUAL_DISCOVERY_ROUNDS) {
+      const maxRounds = Math.min(
+        MAX_MANUAL_DISCOVERY_ROUNDS,
+        user.plan.maxDiscoveryRounds
+      );
+      if (meta.round >= maxRounds) {
         return NextResponse.json(
           {
-            error: `Maximum of ${MAX_MANUAL_DISCOVERY_ROUNDS} discovery rounds reached for this campaign.`,
+            error:
+              user.plan.maxDiscoveryRounds <= 1
+                ? "Multi-round Find More discovery is available on Starter and Pro plans. Upgrade under Billing to run up to 5 discovery rounds."
+                : `Maximum of ${maxRounds} discovery rounds reached for this campaign.`,
           },
-          { status: 400 }
+          { status: user.plan.maxDiscoveryRounds <= 1 ? 403 : 400 }
         );
       }
       const nextRound = meta.round + 1;

@@ -73,6 +73,10 @@ export const PHASE2_CONCURRENCY = Math.max(
   1,
   Number(process.env.OUTBOUND_PHASE2_CONCURRENCY) || 12
 );
+export const MAX_READY_DRAFT_BUFFER = Math.max(
+  5,
+  Number(process.env.OUTBOUND_DRAFT_BUFFER) || 25
+);
 
 const IN_FLIGHT_STATUSES = [
   "pending",
@@ -296,11 +300,17 @@ export async function syncUserCapsForPlan(
   if (planTier === "free") return false;
 
   const targetPlan = PLANS[planTier];
-  const defaultPaidMailboxCap = Math.min(40, targetPlan.maxPerMailboxDailyCap);
+  const defaultPaidMailboxCap = Math.min(
+    HIGH_VOLUME_DAILY_CAP_THRESHOLD,
+    targetPlan.maxPerMailboxDailyCap
+  );
   const defaultPaidAutopilotCap = Math.min(
     HIGH_VOLUME_DAILY_CAP_THRESHOLD,
     targetPlan.dailySendCap
   );
+  const mailboxCapCeiling = opts?.onlyIfOlderThan
+    ? PLANS.free.maxPerMailboxDailyCap
+    : Math.min(40, defaultPaidMailboxCap - 1);
   const timeFilter = opts?.onlyIfOlderThan
     ? { updatedAt: { lt: opts.onlyIfOlderThan } }
     : {};
@@ -310,7 +320,7 @@ export async function syncUserCapsForPlan(
     db.outboundMailbox.updateMany({
       where: {
         userId,
-        dailyCap: { lte: PLANS.free.maxPerMailboxDailyCap },
+        dailyCap: { lte: mailboxCapCeiling },
         ...timeFilter,
       },
       data: { dailyCap: defaultPaidMailboxCap, updatedAt: now },
@@ -1054,8 +1064,19 @@ async function executeDiscoveryPhase(now: Date): Promise<OutboundAction[]> {
   const candidate = await db.outboundCampaign.findFirst({
     where: { status: "running", phase: "analyzing" },
     orderBy: { createdAt: "asc" },
+    include: {
+      user: {
+        select: {
+          email: true,
+          planTier: true,
+          subscriptionStatus: true,
+        },
+      },
+    },
   });
   if (!candidate) return actions;
+
+  const candidatePlan = getEffectivePlan(candidate.user);
 
   const claimed = await db.outboundCampaign.updateMany({
     where: { id: candidate.id, status: "running", phase: "analyzing" },
@@ -1128,7 +1149,9 @@ async function executeDiscoveryPhase(now: Date): Promise<OutboundAction[]> {
         "analyzer",
         `Analyzing "${sellDomain}" (word segmentation, TLD keywords, Datamuse synonyms & LLM personas)...`
       );
-      analysis = await analyzeDomain(sellDomain);
+      analysis = await analyzeDomain(sellDomain, {
+        useLlm: candidatePlan.id !== "free",
+      });
       await logOutboundEvent(
         candidate.id,
         "success",
@@ -1167,9 +1190,9 @@ async function executeDiscoveryPhase(now: Date): Promise<OutboundAction[]> {
       { round, excludeDomains, extraQueries, extraKeywords }
     );
 
-    const newProspects = prospects.filter(
-      (p) => !excludeDomains.has(p.domainName.trim().toLowerCase())
-    );
+    const newProspects = prospects
+      .filter((p) => !excludeDomains.has(p.domainName.trim().toLowerCase()))
+      .slice(0, candidatePlan.maxProspectsPerCampaign);
 
     if (newProspects.length > 0) {
       await db.outboundJob.createMany({
@@ -1889,10 +1912,55 @@ async function executeEnrichPhase(
 ): Promise<OutboundAction[]> {
   if (budgetLeft() <= GENERATE_RESERVE_MS) return [];
 
+  // Enforce a rolling ready-draft buffer per campaign so we don't burn dozens of
+  // upfront AI drafting calls for prospects that won't be sent for days.
+  const runningCampaignsWithPending = await db.outboundCampaign.findMany({
+    where: {
+      status: "running",
+      jobs: { some: { status: "pending", targetEmail: "" } },
+    },
+    select: {
+      id: true,
+      user: { select: { email: true, planTier: true, subscriptionStatus: true } },
+    },
+  });
+  if (runningCampaignsWithPending.length === 0) return [];
+
+  const candidateCampaignIds = runningCampaignsWithPending.map((c) => c.id);
+  const readyCountRows = await db.outboundJob.groupBy({
+    by: ["campaignId"],
+    where: {
+      campaignId: { in: candidateCampaignIds },
+      status: { in: ["draft_ready", "queued", "sending", "enriching"] },
+    },
+    _count: { id: true },
+  });
+  const readyCountByCampaign = new Map(
+    readyCountRows.map((r) => [r.campaignId, r._count.id])
+  );
+
+  const remainingSlotsByCampaign = new Map<string, number>();
+  const eligibleCampaignIds: string[] = [];
+  for (const camp of runningCampaignsWithPending) {
+    const plan = getEffectivePlan(camp.user);
+    const bufferLimit = Math.min(
+      MAX_READY_DRAFT_BUFFER,
+      plan.maxProspectsPerCampaign
+    );
+    const readyNow = readyCountByCampaign.get(camp.id) || 0;
+    const slots = Math.max(0, bufferLimit - readyNow);
+    if (slots > 0) {
+      remainingSlotsByCampaign.set(camp.id, slots);
+      eligibleCampaignIds.push(camp.id);
+    }
+  }
+  if (eligibleCampaignIds.length === 0) return [];
+
   const pendingJobs = await db.outboundJob.findMany({
     where: {
       status: "pending",
       targetEmail: "",
+      campaignId: { in: eligibleCampaignIds },
       campaign: { status: "running" },
     },
     include: {
@@ -1912,18 +1980,25 @@ async function executeEnrichPhase(
       },
     },
     orderBy: [{ fitScore: "desc" }, { createdAt: "asc" }],
-    take: batchSize,
+    take: Math.max(batchSize * 2, 24),
   });
 
   if (pendingJobs.length === 0) return [];
 
   const claimedJobs: typeof pendingJobs = [];
   for (const job of pendingJobs) {
+    if (claimedJobs.length >= batchSize) break;
+    const slotsLeft = remainingSlotsByCampaign.get(job.campaignId) || 0;
+    if (slotsLeft <= 0) continue;
+
     const res = await db.outboundJob.updateMany({
       where: { id: job.id, status: "pending", campaign: { status: "running" } },
       data: { status: "enriching" },
     });
-    if (res.count > 0) claimedJobs.push(job);
+    if (res.count > 0) {
+      claimedJobs.push(job);
+      remainingSlotsByCampaign.set(job.campaignId, slotsLeft - 1);
+    }
   }
   if (claimedJobs.length === 0) return [];
 

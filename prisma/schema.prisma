@@ -29,9 +29,11 @@ model User {
   afternicLastSyncAt   DateTime?
   spaceshipLastSyncAt  DateTime?
   syncPriority         String             @default("soonest_expiring")
-  weeklyDigestEnabled  Boolean            @default(true)
-  lastWeeklyDigestAt   DateTime?
-  createdAt            DateTime           @default(now())
+  weeklyDigestEnabled     Boolean            @default(true)
+  lastWeeklyDigestAt      DateTime?
+  campaignsCreatedToday   Int                @default(0)
+  campaignsCreatedDayKey  String?
+  createdAt               DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
   domains              PortfolioDomain[]
   mailboxes            OutboundMailbox[]
@@ -78,7 +80,7 @@ model OutboundMailbox {
   imapHost       String?
   imapPort       Int       @default(993)
   imapEnabled    Boolean   @default(true)
-  dailyCap       Int       @default(40)
+  dailyCap       Int       @default(50)
   isActive       Boolean   @default(true)
   lastVerifiedAt DateTime?
   lastError      String?

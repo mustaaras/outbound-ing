@@ -16,6 +16,8 @@ export interface AuthedUser {
   stripeCustomerId: string | null;
   stripeSubscriptionId: string | null;
   currentPeriodEnd: Date | null;
+  campaignsCreatedToday: number;
+  campaignsCreatedDayKey: string | null;
   updatedAt: Date;
   isAdmin: boolean;
   plan: PlanLimits;
@@ -38,6 +40,8 @@ export async function getAuthedUser(): Promise<AuthedUser | null> {
       stripeCustomerId: true,
       stripeSubscriptionId: true,
       currentPeriodEnd: true,
+      campaignsCreatedToday: true,
+      campaignsCreatedDayKey: true,
       updatedAt: true,
     },
   });

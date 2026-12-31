@@ -193,6 +193,10 @@ export async function generatePersonalizedPitch(
   ctx: PitchContext
 ): Promise<PitchResult> {
   const fallback = { ...buildFallbackPitch(ctx), aiGenerated: false };
+  // Reserve LLM quota for initial 1-to-1 outreach pitches; use concise templates for 2-line follow-ups
+  if (ctx.isFollowUp) {
+    return fallback;
+  }
   const signOff = resolveSignOff(ctx.senderName);
 
   const obSell = ctx.sellDomain.replaceAll(".", "&#46;");

@@ -10,6 +10,9 @@ export interface PlanLimits {
   maxPerMailboxDailyCap: number;
   maxDomains: number | null;
   maxActiveCampaigns: number;
+  maxCampaignsPerDay: number | null;
+  maxProspectsPerCampaign: number;
+  maxDiscoveryRounds: number;
   dailySendCap: number;
   autopilotEnabled: boolean;
   marketplaceSyncEnabled: boolean;
@@ -26,6 +29,9 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
     maxPerMailboxDailyCap: 10,
     maxDomains: null,
     maxActiveCampaigns: 1,
+    maxCampaignsPerDay: 3,
+    maxProspectsPerCampaign: 15,
+    maxDiscoveryRounds: 1,
     dailySendCap: 10,
     autopilotEnabled: false,
     marketplaceSyncEnabled: false,
@@ -33,7 +39,7 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
     features: [
       "1 sending mailbox (SMTP/IMAP)",
       "Unlimited portfolio domains (manual / CSV)",
-      "1 active campaign at a time",
+      "1 active campaign at a time (up to 3/day)",
       "10 emails sent / day",
       "8-scope buyer discovery + AI pitches",
       "Email verification & draft review",
@@ -47,6 +53,9 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
     maxPerMailboxDailyCap: 50,
     maxDomains: null,
     maxActiveCampaigns: 5,
+    maxCampaignsPerDay: null,
+    maxProspectsPerCampaign: 180,
+    maxDiscoveryRounds: 5,
     dailySendCap: 100,
     autopilotEnabled: true,
     marketplaceSyncEnabled: true,
@@ -68,6 +77,9 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
     maxPerMailboxDailyCap: 120,
     maxDomains: null,
     maxActiveCampaigns: 25,
+    maxCampaignsPerDay: null,
+    maxProspectsPerCampaign: 180,
+    maxDiscoveryRounds: 5,
     dailySendCap: 360,
     autopilotEnabled: true,
     marketplaceSyncEnabled: true,

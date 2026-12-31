@@ -114,6 +114,8 @@ interface SystemSnapshot {
   dailySentToday: number;
   dailyCap: number;
   planDailyCap?: number;
+  maxDiscoveryRounds?: number;
+  maxCampaignsPerDay?: number | null;
   planId?: string;
   planName?: string;
   nextQuotaResetAt?: string;
@@ -940,7 +942,8 @@ function CampaignsInner() {
                     {camp.sellDomain &&
                       camp.phase !== "analyzing" &&
                       camp.phase !== "discovering" &&
-                      (camp.discoveryRound || 1) < 5 && (
+                      (camp.discoveryRound || 1) <
+                        (system?.maxDiscoveryRounds ?? 5) && (
                         <button
                           type="button"
                           onClick={() =>

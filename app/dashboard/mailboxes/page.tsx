@@ -87,7 +87,7 @@ export default function MailboxesPage() {
   const [imapHost, setImapHost] = useState("imap.gmail.com");
   const [imapPort, setImapPort] = useState(993);
   const [imapEnabled, setImapEnabled] = useState(true);
-  const [dailyCap, setDailyCap] = useState(40);
+  const [dailyCap, setDailyCap] = useState(50);
   const [acceptHighVolumeRisk, setAcceptHighVolumeRisk] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -96,7 +96,7 @@ export default function MailboxesPage() {
 
   // Inline daily cap editor state
   const [editingCapId, setEditingCapId] = useState<string | null>(null);
-  const [editCapValue, setEditCapValue] = useState(40);
+  const [editCapValue, setEditCapValue] = useState(50);
   const [editCapRiskAccepted, setEditCapRiskAccepted] = useState(false);
   const [savingCap, setSavingCap] = useState(false);
 
@@ -120,7 +120,7 @@ export default function MailboxesPage() {
         data.plan?.maxPerMailboxDailyCap ?? data.plan?.dailySendCap;
       if (perMailboxLimit) {
         setMaxPerMailboxCap(perMailboxLimit);
-        setDailyCap((prev) => Math.min(prev, perMailboxLimit));
+        setDailyCap(Math.min(HIGH_VOLUME_DAILY_CAP_THRESHOLD, perMailboxLimit));
       }
     } catch (e: unknown) {
       setNotice({ type: "err", text: e instanceof Error ? e.message : "Load failed" });

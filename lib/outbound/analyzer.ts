@@ -369,7 +369,10 @@ function buildDeterministicAnalysis(
  *  - Free Datamuse semantic keyword expansion
  *  - Optional free-tier LLM buyer-persona & search-query synthesis
  */
-export async function analyzeDomain(domainInput: string): Promise<DomainAnalysis> {
+export async function analyzeDomain(
+    domainInput: string,
+    opts?: { useLlm?: boolean },
+): Promise<DomainAnalysis> {
     const { sellDomain, baseName, tld } = parseDomainParts(domainInput);
     const tokens = segmentDomainBase(baseName);
     const spacedPhrase = tokens.length > 0 ? tokens.join(' ') : baseName;
@@ -389,6 +392,10 @@ export async function analyzeDomain(domainInput: string): Promise<DomainAnalysis
         tldKeywords,
         synonyms,
     );
+
+    if (opts?.useLlm === false) {
+        return fallback;
+    }
 
     const llmInfo = getConfiguredLlmInfo();
     if (!llmInfo) {

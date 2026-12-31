@@ -107,11 +107,15 @@ export async function POST(req: Request) {
       typeof body?.imapEnabled === "boolean" ? body.imapEnabled : Boolean(imapHost);
     const replyTo = String(body?.replyTo || "").trim().toLowerCase() || null;
     const label = String(body?.label || fromAddress).trim();
+    const defaultMailboxCap = Math.min(
+      HIGH_VOLUME_DAILY_CAP_THRESHOLD,
+      user.plan.maxPerMailboxDailyCap
+    );
     const dailyCap = Math.max(
       1,
       Math.min(
         user.plan.maxPerMailboxDailyCap,
-        Number(body?.dailyCap) || Math.min(40, user.plan.maxPerMailboxDailyCap)
+        Number(body?.dailyCap) || defaultMailboxCap
       )
     );
 
@@ -266,11 +270,15 @@ export async function PATCH(req: Request) {
     if (typeof body.imapEnabled === "boolean")
       data.imapEnabled = body.imapEnabled;
     if (body.dailyCap !== undefined) {
+      const defaultMailboxCap = Math.min(
+        HIGH_VOLUME_DAILY_CAP_THRESHOLD,
+        user.plan.maxPerMailboxDailyCap
+      );
       const nextDailyCap = Math.max(
         1,
         Math.min(
           user.plan.maxPerMailboxDailyCap,
-          Number(body.dailyCap) || Math.min(40, user.plan.maxPerMailboxDailyCap)
+          Number(body.dailyCap) || defaultMailboxCap
         )
       );
       if (
