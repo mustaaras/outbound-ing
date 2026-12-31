@@ -31,7 +31,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       },
       {
         tag: "New",
-        text: "Expanded Free plan: includes 24/7 Portfolio Autopilot (Round 1) with Smart Drafting and a raised limit of 20 emails/day. Starter and Pro include AI-personalized outreach, custom instructions, multi-round discovery, and marketplace sync.",
+        text: "Expanded Free plan: includes 24/7 Portfolio Autopilot (Round 1) with Smart Drafting, up to 50 prospects per domain, and a raised limit of 20 emails/day. Starter and Pro unlock up to 180 prospects per round (up to 5 rounds), AI-personalized outreach, custom instructions, and marketplace sync.",
       },
       {
         tag: "Improved",

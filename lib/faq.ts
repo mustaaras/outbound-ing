@@ -29,6 +29,17 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         ],
       },
       {
+        id: "discovery-range-by-plan",
+        question:
+          "How many buyers does outbound.ing find per domain on Free vs. Starter & Pro?",
+        featured: true,
+        answer: [
+          "Every plan searches across all 8 live discovery scopes, while paid plans unlock much wider discovery range, deeper rounds, and AI buyer intelligence:",
+          "Free ($0/mo): Finds and ranks up to 50 prospect domains per campaign in Round 1 using Smart Picking & Smart Templates (with 24/7 Autopilot and up to 20 emails/day).",
+          "Starter ($5/mo) & Pro ($12/mo): Expand discovery range to up to 180 prospects per round across up to 5 non-overlapping discovery rounds (via Find More or automatic Autopilot cycling), plus AI buyer persona analysis, AI relevance filtering, 1-to-1 AI-personalized pitches, and custom AI instructions.",
+        ],
+      },
+      {
         id: "active-campaigns",
         question: "What does \"active campaigns at a time\" mean?",
         featured: true,
