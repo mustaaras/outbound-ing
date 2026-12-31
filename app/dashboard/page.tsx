@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback, Suspense } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Play,
   Pause,
@@ -20,12 +20,19 @@ import {
   ChevronDown,
   ChevronUp,
   AlertCircle,
+  Lock,
+  MoreHorizontal,
 } from "lucide-react";
 import {
   MailboxGaugeIcon,
   PacingCadenceIcon,
   RadarScopeIcon,
 } from "@/components/icons/outbound-icons";
+import {
+  AutopilotSection,
+  type AutopilotPlanInfo,
+  type AutopilotSummaryPayload,
+} from "@/components/autopilot-section";
 import {
   OUTREACH_STYLES,
   getOutreachStyleMeta,
@@ -67,6 +74,7 @@ interface Campaign {
   mode: string;
   outreachStyle?: string;
   customInstructions?: string | null;
+  mailboxIds?: string[];
   phase: string;
   discoveryRound?: number;
   discoveryExhausted?: boolean;
@@ -118,6 +126,7 @@ interface SystemSnapshot {
   maxCampaignsPerDay?: number | null;
   planId?: string;
   planName?: string;
+  aiEnabled?: boolean;
   nextQuotaResetAt?: string;
   sendGapSeconds?: number;
   imapSync: { lastSummary: string | null; lastSyncAt: string | null; isSyncing: boolean };
@@ -185,10 +194,20 @@ function statusBadge(status: string) {
 }
 
 function CampaignsInner() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [events, setEvents] = useState<OutboundEventRow[]>([]);
   const [system, setSystem] = useState<SystemSnapshot | null>(null);
+  const [autopilotSummary, setAutopilotSummary] =
+    useState<AutopilotSummaryPayload | null>(null);
+  const [planInfo, setPlanInfo] = useState<AutopilotPlanInfo | null>(null);
+  const [autopilotDrawerOpen, setAutopilotDrawerOpen] = useState(
+    searchParams.get("autopilot") === "1"
+  );
+  const [launchTab, setLaunchTab] = useState<"single" | "bulk">(
+    searchParams.get("autopilot") === "1" ? "bulk" : "single"
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -204,8 +223,11 @@ function CampaignsInner() {
   const [selectedScopes, setSelectedScopes] = useState<string[]>(
     ALL_SCOPES.map((s) => s.id)
   );
-  const [showTerminal, setShowTerminal] = useState(false);
+  const [selectedMailboxIds, setSelectedMailboxIds] = useState<string[]>([]);
+  const [showTerminal, setShowTerminal] = useState(true);
+  const [campaignTab, setCampaignTab] = useState<"running" | "finished">("running");
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [jobFilter, setJobFilter] = useState<string>("all");
   const [editingJob, setEditingJob] = useState<ProspectJob | null>(null);
   const [editEmail, setEditEmail] = useState("");
@@ -213,6 +235,20 @@ function CampaignsInner() {
   const [editBody, setEditBody] = useState("");
 
   const termRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    const onDocClick = () => setOpenMenuId(null);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenMenuId(null);
+    };
+    window.addEventListener("click", onDocClick);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("click", onDocClick);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openMenuId]);
 
   const fetchCampaigns = useCallback(async () => {
     try {
@@ -222,6 +258,16 @@ function CampaignsInner() {
       setCampaigns(data.campaigns || []);
       setEvents(data.events || []);
       setSystem(data.system || null);
+      setAutopilotSummary(data.portfolioAutopilot || null);
+      if (data.plan) {
+        setPlanInfo({
+          id: data.plan.id,
+          name: data.plan.name,
+          dailySendCap: data.plan.dailySendCap,
+          aiEnabled: Boolean(data.plan.aiEnabled),
+          maxDiscoveryRounds: data.plan.maxDiscoveryRounds ?? 1,
+        });
+      }
       setError("");
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load");
@@ -283,6 +329,7 @@ function CampaignsInner() {
           customInstructions: customInstructions.trim() || null,
           minFitScore: Number(minFitScore) || 45,
           scopes: selectedScopes,
+          mailboxIds: selectedMailboxIds,
         }),
       });
       const data = await res.json();
@@ -369,12 +416,28 @@ function CampaignsInner() {
     );
   }
 
-  const activeMailboxes = system?.mailboxes.filter((m) => m.isActive).length || 0;
+  const activeMailboxList = system?.mailboxes.filter((m) => m.isActive) || [];
+  const activeMailboxes = activeMailboxList.length;
+  const effectiveSelectedMailboxIds = selectedMailboxIds.filter((id) =>
+    activeMailboxList.some((m) => m.id === id)
+  );
+  const selectedMailboxLabel =
+    effectiveSelectedMailboxIds.length === 1
+      ? activeMailboxList.find((m) => m.id === effectiveSelectedMailboxIds[0])
+          ?.fromAddress
+      : effectiveSelectedMailboxIds.length > 1
+        ? `${effectiveSelectedMailboxIds.length} mailboxes`
+        : null;
+  const aiEnabled = Boolean(planInfo?.aiEnabled ?? system?.aiEnabled);
+  const runningCampaigns = campaigns.filter((c) => c.status !== "completed");
+  const finishedCampaigns = campaigns.filter((c) => c.status === "completed");
+  const visibleCampaigns =
+    campaignTab === "running" ? runningCampaigns : finishedCampaigns;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">
             Campaigns
@@ -383,44 +446,19 @@ function CampaignsInner() {
             Find buyers, verify emails, and send from your mailboxes.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs text-zinc-600 dark:border-white/10 dark:bg-[#111115] dark:text-zinc-300">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
             <span
-              className={`h-2 w-2 rounded-full ${
-                system?.worker.running ? "bg-emerald-500 animate-pulse" : "bg-zinc-400"
+              className={`h-1.5 w-1.5 rounded-full ${
+                system?.worker.running ? "animate-pulse bg-emerald-500" : "bg-zinc-400"
               }`}
             />
-            {system?.worker.running ? "Worker Live" : "Worker Idle"}
+            {system?.worker.running ? "Live" : "Idle"}
           </span>
-          <select
-            aria-label="Send pacing interval"
-            title="Safe send pacing between emails (+30–120s random jitter)"
-            value={Math.max(600, system?.sendGapSeconds ?? 600)}
-            onChange={(e) =>
-              patchCampaign({
-                action: "set_send_gap",
-                sendGapSeconds: Number(e.target.value),
-              })
-            }
-            className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200"
-          >
-            <option value={600}>Every 10 min (Standard / Min)</option>
-            <option value={900}>Every 15 min</option>
-            <option value={1200}>Every 20 min</option>
-            <option value={1800}>Every 30 min</option>
-            <option value={3600}>Every 60 min</option>
-            {system?.sendGapSeconds &&
-              system.sendGapSeconds >= 600 &&
-              ![600, 900, 1200, 1800, 3600].includes(system.sendGapSeconds) && (
-                <option value={system.sendGapSeconds}>
-                  Every {Math.round(system.sendGapSeconds / 60)} min
-                </option>
-              )}
-          </select>
           <button
             type="button"
             onClick={() => patchCampaign({ action: "sync_imap" })}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-white/10 dark:bg-[#111115] dark:text-zinc-200 dark:hover:bg-[#18181f]"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-white"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${system?.imapSync.isSyncing ? "animate-spin" : ""}`} />
             Sync Inbox
@@ -476,12 +514,16 @@ function CampaignsInner() {
               </div>
             </div>
             {system.planDailyCap && system.dailyCap < system.planDailyCap ? (
-              <Link
-                href="/dashboard/autopilot"
+              <button
+                type="button"
+                onClick={() => {
+                  setLaunchTab("bulk");
+                  setAutopilotDrawerOpen(true);
+                }}
                 className="shrink-0 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400"
               >
                 Adjust Cap
-              </Link>
+              </button>
             ) : system.planId !== "pro" ? (
               <Link
                 href="/dashboard/billing"
@@ -597,22 +639,66 @@ function CampaignsInner() {
         </div>
       )}
 
-      {/* Launch form */}
-      <form
-        onSubmit={handleLaunch}
-        className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-5 dark:border-white/10 dark:bg-[#111115]"
-      >
-        <div className="mb-3.5 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">
-            New Campaign
-          </h2>
+      {/* Unified New Campaign (Single / Bulk) Card */}
+      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-white/10 dark:bg-[#111115]">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 sm:px-5">
+          <div className="flex items-center gap-3">
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">
+              New Campaign
+            </h2>
+            <div
+              role="tablist"
+              aria-label="Campaign mode"
+              className="inline-flex items-center rounded-lg bg-zinc-100 p-0.5 text-xs dark:bg-white/[0.06]"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={launchTab === "single"}
+                onClick={() => setLaunchTab("single")}
+                className={`rounded-md px-2.5 py-1 font-medium transition ${
+                  launchTab === "single"
+                    ? "bg-white text-zinc-900 shadow-xs dark:bg-[#18181f] dark:text-white"
+                    : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                }`}
+              >
+                Single
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={launchTab === "bulk"}
+                onClick={() => setLaunchTab("bulk")}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition ${
+                  launchTab === "bulk"
+                    ? "bg-white text-zinc-900 shadow-xs dark:bg-[#18181f] dark:text-white"
+                    : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                }`}
+              >
+                Bulk
+                {autopilotSummary?.config.enabled && (
+                  <span
+                    title="24/7 Portfolio Autopilot active"
+                    aria-label="Autopilot active"
+                    className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+                  />
+                )}
+              </button>
+            </div>
+          </div>
           <Link
             href="/dashboard/portfolio"
             className="text-xs font-medium text-zinc-500 hover:text-emerald-600 dark:text-zinc-400 dark:hover:text-emerald-400"
           >
-            Or import / sync portfolio →
+            Import / sync portfolio →
           </Link>
         </div>
+
+        {launchTab === "single" && (
+        <form
+          onSubmit={handleLaunch}
+          className="px-4 pt-3.5 pb-4 sm:px-5 sm:pb-5"
+        >
         <div className="grid grid-cols-2 gap-2.5 md:grid-cols-12">
           <input
             type="text"
@@ -671,8 +757,9 @@ function CampaignsInner() {
             )}
             <span className="font-medium">Options</span>
             <span className="text-zinc-400 dark:text-zinc-500">
-              · {mode === "review" ? "Review drafts" : "Auto-send"} · {selectedScopes.length}/{ALL_SCOPES.length} scopes · Fit ≥ {minFitScore || 0}
-              {customInstructions.trim() ? " · Custom note" : ""}
+              · {mode === "review" ? "Review drafts" : "Auto-send (no review)"} · {aiEnabled ? "AI Drafting" : "Smart Drafting"} · {selectedScopes.length}/{ALL_SCOPES.length} scopes · Fit ≥ {minFitScore || 0}
+              {selectedMailboxLabel ? ` · From: ${selectedMailboxLabel}` : ""}
+              {aiEnabled && customInstructions.trim() ? " · Custom note" : ""}
             </span>
           </button>
 
@@ -689,7 +776,7 @@ function CampaignsInner() {
                     className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/10 dark:bg-zinc-900 dark:text-white"
                   >
                     <option value="review">Review Drafts First</option>
-                    <option value="autopilot">Auto-Send (Autopilot)</option>
+                    <option value="autopilot">Auto-send (no review)</option>
                   </select>
                 </div>
                 <div className="sm:col-span-2">
@@ -740,42 +827,117 @@ function CampaignsInner() {
                 })}
               </div>
 
+              {activeMailboxList.length >= 2 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="mr-1 shrink-0 text-[11px] font-medium text-zinc-500">
+                    Send from:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMailboxIds([])}
+                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                      effectiveSelectedMailboxIds.length === 0
+                        ? "bg-zinc-900 text-white dark:bg-white/15 dark:text-white"
+                        : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-white"
+                    }`}
+                  >
+                    All active
+                  </button>
+                  {activeMailboxList.map((mb) => {
+                    const on = effectiveSelectedMailboxIds.includes(mb.id);
+                    return (
+                      <button
+                        key={mb.id}
+                        type="button"
+                        onClick={() =>
+                          setSelectedMailboxIds((prev) => {
+                            const clean = prev.filter((id) =>
+                              activeMailboxList.some((m) => m.id === id)
+                            );
+                            return clean.includes(mb.id)
+                              ? clean.filter((id) => id !== mb.id)
+                              : [...clean, mb.id];
+                          })
+                        }
+                        className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                          on
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-white"
+                        }`}
+                      >
+                        {mb.fromAddress}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-zinc-500">
-                  Custom AI Instructions (optional)
-                </label>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-medium text-zinc-500">
+                    Custom AI Instructions (optional)
+                  </label>
+                  {!aiEnabled && (
+                    <Link
+                      href="/dashboard/billing"
+                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
+                    >
+                      <Lock className="h-2.5 w-2.5" />
+                      Starter / Pro
+                    </Link>
+                  )}
+                </div>
                 <textarea
                   rows={2}
                   maxLength={400}
-                  value={customInstructions}
+                  disabled={!aiEnabled}
+                  value={aiEnabled ? customInstructions : ""}
                   onChange={(e) => setCustomInstructions(e.target.value)}
-                  placeholder="e.g. Mention we also accept payment plans or keep it casual and direct."
-                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/10 dark:bg-white/5 dark:text-white"
+                  placeholder={
+                    aiEnabled
+                      ? "e.g. Mention we also accept payment plans or keep it casual and direct."
+                      : "AI 1-to-1 pitches & custom instructions unlock on Starter ($5/mo)."
+                  }
+                  className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:text-xs dark:border-white/10 dark:bg-white/5 dark:text-white"
                 />
               </div>
             </div>
           )}
         </div>
-      </form>
+        </form>
+        )}
 
-      {/* Live Agent Log (collapsed by default for minimalism) */}
-      <div
-        className={`overflow-hidden rounded-xl border border-zinc-200 dark:border-white/10 ${
-          showTerminal ? "bg-zinc-950" : "bg-white dark:bg-[#111115]"
-        }`}
-      >
+        {/* Bulk mode: 24/7 Portfolio Autopilot body + always-mounted slide-over drawer */}
+        <AutopilotSection
+          summary={autopilotSummary}
+          plan={planInfo}
+          scopesList={ALL_SCOPES}
+          mailboxes={system?.mailboxes || []}
+          activeMailboxCount={activeMailboxes}
+          loading={loading}
+          showPanel={launchTab === "bulk"}
+          drawerOpen={autopilotDrawerOpen}
+          onOpenDrawer={() => setAutopilotDrawerOpen(true)}
+          onCloseDrawer={() => setAutopilotDrawerOpen(false)}
+          onSaved={async () => {
+            await fetchCampaigns();
+            router.refresh();
+          }}
+        />
+      </div>
+
+      {/* Live Agent Log (open by default; click/tap header to collapse or reopen) */}
+      <div>
         <button
           type="button"
           onClick={() => setShowTerminal((v) => !v)}
-          className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-xs font-medium transition ${
-            showTerminal
-              ? "text-zinc-300 hover:bg-white/5"
-              : "text-zinc-600 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-white/5"
-          }`}
+          className="flex w-full items-center justify-between gap-3 px-1 py-1 text-xs text-zinc-500 transition hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
         >
           <span className="flex min-w-0 items-center gap-2">
-            <RadarScopeIcon className="h-4 w-4 shrink-0" />
-            <span className="shrink-0">Live Activity ({events.length})</span>
+            <RadarScopeIcon className="h-3.5 w-3.5 shrink-0 opacity-75" />
+            <span className="shrink-0 font-medium">
+              Live Activity ({events.length})
+            </span>
             {!showTerminal && events.length > 0 && (
               <span className="hidden truncate font-normal text-zinc-400 sm:inline dark:text-zinc-500">
                 · {formatEventMessage(events[events.length - 1].message)}
@@ -783,15 +945,15 @@ function CampaignsInner() {
             )}
           </span>
           {showTerminal ? (
-            <ChevronUp className="h-4 w-4 shrink-0" />
+            <ChevronUp className="h-3.5 w-3.5 shrink-0" />
           ) : (
-            <ChevronDown className="h-4 w-4 shrink-0" />
+            <ChevronDown className="h-3.5 w-3.5 shrink-0" />
           )}
         </button>
         {showTerminal && (
           <div
             ref={termRef}
-            className="max-h-52 overflow-y-auto border-t border-white/10 p-3 font-mono text-[11px] leading-relaxed"
+            className="mt-2 max-h-52 overflow-y-auto rounded-xl border border-zinc-200 bg-zinc-950 p-3 font-mono text-[11px] leading-relaxed dark:border-white/10"
           >
             {events.length === 0 ? (
               <p className="text-zinc-500">
@@ -826,13 +988,55 @@ function CampaignsInner() {
         )}
       </div>
 
+      {/* Campaign Filter Toggle */}
+      {!loading && campaigns.length > 0 && (
+        <div
+          role="tablist"
+          aria-label="Filter campaigns"
+          className="inline-flex items-center rounded-full border border-zinc-200 bg-zinc-100/80 p-0.5 text-xs dark:border-white/10 dark:bg-white/[0.04]"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={campaignTab === "running"}
+            onClick={() => setCampaignTab("running")}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition ${
+              campaignTab === "running"
+                ? "bg-white text-zinc-900 shadow-xs dark:bg-[#18181f] dark:text-white"
+                : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+            }`}
+          >
+            Active
+            <span className="text-[11px] font-normal text-zinc-400 dark:text-zinc-500">
+              {runningCampaigns.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={campaignTab === "finished"}
+            onClick={() => setCampaignTab("finished")}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition ${
+              campaignTab === "finished"
+                ? "bg-white text-zinc-900 shadow-xs dark:bg-[#18181f] dark:text-white"
+                : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+            }`}
+          >
+            Completed
+            <span className="text-[11px] font-normal text-zinc-400 dark:text-zinc-500">
+              {finishedCampaigns.length}
+            </span>
+          </button>
+        </div>
+      )}
+
       {/* Campaigns List */}
       {loading ? (
         <div className="flex justify-center py-12">
           <Loader2 className="h-6 w-6 animate-spin text-emerald-500" />
         </div>
       ) : campaigns.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-12 text-center dark:border-white/15 dark:bg-[#111115]">
+        <div className="rounded-xl border border-dashed border-zinc-300 bg-white p-12 text-center dark:border-white/15 dark:bg-[#111115]">
           <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
             No campaigns yet
           </p>
@@ -840,75 +1044,107 @@ function CampaignsInner() {
             Enter a domain above or sync your Afternic / Spaceship portfolio to get started.
           </p>
         </div>
+      ) : visibleCampaigns.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-zinc-300 bg-white p-8 text-center dark:border-white/15 dark:bg-[#111115]">
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            {campaignTab === "running"
+              ? "No active campaigns."
+              : "No completed campaigns yet."}
+          </p>
+        </div>
       ) : (
-        <div className="space-y-4">
-          {campaigns.map((camp) => {
+        <div className="divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white dark:divide-white/10 dark:border-white/10 dark:bg-[#111115]">
+          {visibleCampaigns.map((camp) => {
             const expanded = expandedId === camp.id;
+            const menuOpen = openMenuId === camp.id;
+            const canFindMore =
+              Boolean(camp.sellDomain) &&
+              camp.phase !== "analyzing" &&
+              camp.phase !== "discovering" &&
+              (camp.discoveryRound || 1) < (system?.maxDiscoveryRounds ?? 5);
+            const dotColor =
+              camp.status === "running"
+                ? "bg-emerald-500"
+                : camp.status === "paused"
+                  ? "bg-amber-400"
+                  : camp.status === "completed"
+                    ? "bg-sky-400"
+                    : "bg-zinc-400";
             const visibleJobs =
               jobFilter === "all"
                 ? camp.domains
                 : camp.domains.filter((j) => j.status === jobFilter);
             return (
-              <div
-                key={camp.id}
-                className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-white/10 dark:bg-[#111115]"
-              >
-                <div className="flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
+              <div key={camp.id}>
+                <div className="flex flex-col justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center sm:px-5">
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span
+                        title={camp.status}
+                        aria-label={`Status: ${camp.status}`}
+                        className={`h-2 w-2 shrink-0 rounded-full ${dotColor}`}
+                      />
                       <h3 className="text-base font-semibold text-zinc-900 dark:text-white">
                         {camp.sellDomain || camp.name}
                       </h3>
-                      {statusBadge(camp.status)}
-                      <span className="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium uppercase text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300">
-                        {camp.mode}
-                      </span>
-                      {(camp.discoveryRound || 1) > 1 && (
-                        <span className="rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 dark:text-sky-400">
-                          Round {camp.discoveryRound}
-                        </span>
-                      )}
-                      {(camp.phase === "analyzing" || camp.phase === "discovering") && (
-                        <span className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
-                          <Loader2 className="h-2.5 w-2.5 animate-spin" />
-                          Discovering R{camp.discoveryRound || 1}...
-                        </span>
-                      )}
-                      {camp.outreachStyle && (
-                        <span className="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300">
-                          {getOutreachStyleMeta(camp.outreachStyle).badge}
-                        </span>
-                      )}
                       {camp.askingPrice ? (
-                        <span className="text-xs font-medium text-emerald-500">
+                        <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
                           ${camp.askingPrice.toLocaleString("en-US")}
                         </span>
                       ) : null}
+                      <span className="text-xs text-zinc-400 dark:text-zinc-500">
+                        · {camp.mode === "review" ? "Review" : "Auto"}
+                        {(camp.discoveryRound || 1) > 1
+                          ? ` · R${camp.discoveryRound}`
+                          : ""}
+                        {camp.outreachStyle
+                          ? ` · ${getOutreachStyleMeta(camp.outreachStyle).badge}`
+                          : ""}
+                        {camp.mailboxIds && camp.mailboxIds.length > 0
+                          ? (() => {
+                              const matched = (system?.mailboxes || []).filter(
+                                (m) => camp.mailboxIds?.includes(m.id)
+                              );
+                              if (matched.length === 1) {
+                                return ` · ${matched[0].fromAddress}`;
+                              }
+                              return ` · ${camp.mailboxIds.length} mailboxes`;
+                            })()
+                          : ""}
+                      </span>
+                      {(camp.phase === "analyzing" || camp.phase === "discovering") && (
+                        <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          Discovering R{camp.discoveryRound || 1}…
+                        </span>
+                      )}
                     </div>
-                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-zinc-500 dark:text-zinc-400">
                       <span>{camp.totalJobs} prospects</span>
                       {camp.draftReadyCount > 0 && (
-                        <span className="font-medium text-amber-700 dark:text-amber-400">
+                        <span className="font-medium text-amber-600 dark:text-amber-400">
                           {camp.draftReadyCount} drafts ready
                         </span>
                       )}
                       {camp.queuedCount > 0 && (
-                        <span className="text-sky-700 dark:text-sky-400">{camp.queuedCount} queued</span>
+                        <span>{camp.queuedCount} queued</span>
                       )}
-                      <span className="text-emerald-700 dark:text-emerald-400">
+                      <span>
                         {camp.sentCount + camp.followedUpCount} sent
                       </span>
                       {camp.repliedCount > 0 && (
-                        <span className="font-medium text-indigo-700 dark:text-indigo-400">
+                        <span className="font-medium text-emerald-600 dark:text-emerald-400">
                           {camp.repliedCount} replied
                         </span>
                       )}
                       {camp.bouncedCount > 0 && (
-                        <span className="text-red-700 dark:text-red-400">{camp.bouncedCount} bounced</span>
+                        <span className="text-red-600/80 dark:text-red-400/80">
+                          {camp.bouncedCount} bounced
+                        </span>
                       )}
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {camp.draftReadyCount > 0 && (
                       <button
                         type="button"
@@ -918,54 +1154,19 @@ function CampaignsInner() {
                             action: "approve_all_drafts",
                           })
                         }
-                        className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-400"
+                        className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-amber-400"
                       >
                         <Check className="h-3.5 w-3.5" />
-                        Approve All ({camp.draftReadyCount})
+                        Approve ({camp.draftReadyCount})
                       </button>
                     )}
-                    {camp.retryableFailedCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          patchCampaign({
-                            campaignId: camp.id,
-                            action: "retry_failed",
-                          })
-                        }
-                        className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/10"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        Retry
-                      </button>
-                    )}
-                    {camp.sellDomain &&
-                      camp.phase !== "analyzing" &&
-                      camp.phase !== "discovering" &&
-                      (camp.discoveryRound || 1) <
-                        (system?.maxDiscoveryRounds ?? 5) && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            patchCampaign({
-                              campaignId: camp.id,
-                              action: "discover_more",
-                            })
-                          }
-                          title="Search deeper pages, wave-2/3 domain variants & fresh keyword angles while excluding previously found businesses"
-                          className="inline-flex items-center gap-1 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-500/20 dark:text-sky-400"
-                        >
-                          <Search className="h-3.5 w-3.5" />
-                          Find More (R{(camp.discoveryRound || 1) + 1})
-                        </button>
-                      )}
                     {camp.status === "running" ? (
                       <button
                         type="button"
                         onClick={() =>
                           patchCampaign({ campaignId: camp.id, status: "paused" })
                         }
-                        className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/10"
+                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-white"
                       >
                         <Pause className="h-3.5 w-3.5" />
                         Pause
@@ -976,7 +1177,7 @@ function CampaignsInner() {
                         onClick={() =>
                           patchCampaign({ campaignId: camp.id, status: "running" })
                         }
-                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-500 hover:bg-emerald-500/20"
+                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-emerald-600 transition hover:bg-emerald-500/10 dark:text-emerald-400"
                       >
                         <Play className="h-3.5 w-3.5" />
                         Resume
@@ -984,27 +1185,91 @@ function CampaignsInner() {
                     )}
                     <button
                       type="button"
-                      onClick={() => exportCsv(camp)}
-                      className="rounded-lg border border-zinc-200 p-1.5 text-zinc-500 hover:bg-zinc-100 dark:border-white/10 dark:hover:bg-white/10"
-                      title="Export CSV"
-                    >
-                      <Download className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteCampaign(camp.id)}
-                      className="rounded-lg border border-zinc-200 p-1.5 text-zinc-500 hover:border-red-500/40 hover:text-red-400 dark:border-white/10"
-                      title="Delete campaign"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
                       onClick={() => setExpandedId(expanded ? null : camp.id)}
-                      className="rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/10"
+                      className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-white/5 dark:hover:text-white"
                     >
                       {expanded ? "Hide" : "Prospects"}
+                      {expanded ? (
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      )}
                     </button>
+                    <div
+                      className="relative"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        aria-label="More campaign actions"
+                        aria-expanded={menuOpen}
+                        onClick={() =>
+                          setOpenMenuId(menuOpen ? null : camp.id)
+                        }
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-white"
+                      >
+                        <MoreHorizontal className="h-4 w-4" />
+                      </button>
+                      {menuOpen && (
+                        <div className="absolute right-0 z-30 mt-1 w-48 rounded-xl border border-zinc-200 bg-white p-1 shadow-lg dark:border-white/10 dark:bg-[#16161b]">
+                          {canFindMore && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                void patchCampaign({
+                                  campaignId: camp.id,
+                                  action: "discover_more",
+                                });
+                              }}
+                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-white/5"
+                            >
+                              <Search className="h-3.5 w-3.5 text-zinc-400" />
+                              Find More (R{(camp.discoveryRound || 1) + 1})
+                            </button>
+                          )}
+                          {camp.retryableFailedCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                void patchCampaign({
+                                  campaignId: camp.id,
+                                  action: "retry_failed",
+                                });
+                              }}
+                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-white/5"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5 text-zinc-400" />
+                              Retry Failed ({camp.retryableFailedCount})
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              exportCsv(camp);
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-white/5"
+                          >
+                            <Download className="h-3.5 w-3.5 text-zinc-400" />
+                            Export CSV
+                          </button>
+                          <div className="my-1 border-t border-zinc-200 dark:border-white/10" />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              void deleteCampaign(camp.id);
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-red-600 hover:bg-red-500/10 dark:text-red-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete Campaign
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
 

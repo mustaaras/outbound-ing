@@ -108,6 +108,7 @@ model OutboundCampaign {
   minFitScore       Int             @default(30)
   outreachStyle     String          @default("direct_owner")
   customInstructions String?
+  mailboxIds        String[]        @default([])
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
   user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -189,6 +190,7 @@ model AutopilotConfig {
   queuePriority     String   @default("soonest_expiring")
   outreachStyle     String   @default("direct_owner")
   customInstructions String?
+  mailboxIds        String[] @default([])
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)

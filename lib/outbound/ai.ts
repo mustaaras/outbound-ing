@@ -22,6 +22,7 @@ export interface PitchContext {
   isFollowUp?: boolean;
   outreachStyle?: OutreachStyle | string | null;
   customInstructions?: string | null;
+  useAi?: boolean;
 }
 
 export interface PitchResult {
@@ -193,8 +194,9 @@ export async function generatePersonalizedPitch(
   ctx: PitchContext
 ): Promise<PitchResult> {
   const fallback = { ...buildFallbackPitch(ctx), aiGenerated: false };
-  // Reserve LLM quota for initial 1-to-1 outreach pitches; use concise templates for 2-line follow-ups
-  if (ctx.isFollowUp) {
+  // Reserve LLM quota for AI-enabled plans on initial 1-to-1 outreach pitches;
+  // use smart templates for follow-ups and Free-tier campaigns.
+  if (ctx.isFollowUp || ctx.useAi === false) {
     return fallback;
   }
   const signOff = resolveSignOff(ctx.senderName);

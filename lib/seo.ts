@@ -220,14 +220,19 @@ export function buildChangelogJsonLd() {
 
 function buildPricingMarkdownTable(): string {
   const header =
-    "| Plan | Price | Mailboxes | Max per Mailbox | Total Daily Cap | Active Campaigns | Portfolio Domains | Autopilot & API Sync |";
+    "| Plan | Price | Mailboxes | Max per Mailbox | Total Daily Cap | Active Campaigns | Portfolio Domains | Drafting & Autopilot | API Sync |";
   const divider =
-    "| --- | --- | --- | --- | --- | --- | --- | --- |";
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |";
   const rows = Object.values(PLANS).map((plan) => {
     const price = plan.priceMonthly === 0 ? "$0/mo" : `$${plan.priceMonthly}/mo`;
     const domains = plan.maxDomains === null ? "Unlimited" : String(plan.maxDomains);
-    const auto = plan.autopilotEnabled ? "Included" : "Not included";
-    return `| ${plan.name} | ${price} | ${plan.maxMailboxes} | ${plan.maxPerMailboxDailyCap}/day | ${plan.dailySendCap}/day | ${plan.maxActiveCampaigns} | ${domains} | ${auto} |`;
+    const drafting = plan.aiEnabled
+      ? `AI + Autopilot (R1–${plan.maxDiscoveryRounds})`
+      : `Smart + Autopilot (R${plan.maxDiscoveryRounds})`;
+    const sync = plan.marketplaceSyncEnabled
+      ? "Afternic & Spaceship"
+      : "Manual / CSV";
+    return `| ${plan.name} | ${price} | ${plan.maxMailboxes} | ${plan.maxPerMailboxDailyCap}/day | ${plan.dailySendCap}/day | ${plan.maxActiveCampaigns} | ${domains} | ${drafting} | ${sync} |`;
   });
   return [header, divider, ...rows].join("\n");
 }

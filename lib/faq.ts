@@ -42,8 +42,8 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         question:
           "Can I review emails before they send, or let them send automatically?",
         answer: [
-          "Both. When launching a campaign you can choose Review Drafts First to inspect, edit, skip, or approve every generated email individually (or click Approve All), or choose Auto-Send (Autopilot) to queue qualified prospects automatically.",
-          "You can also pick an outreach playbook (style) and add optional custom AI instructions per campaign or globally inside Autopilot.",
+          "Both. When launching a campaign you can choose Review Drafts First to inspect, edit, skip, or approve every generated email individually (or click Approve All), or choose Auto-send (no review) to queue qualified prospects automatically.",
+          "You can also pick an outreach style/playbook on every plan. Starter and Pro unlock AI-personalized 1-to-1 pitches and optional custom AI instructions per campaign or globally inside Autopilot.",
         ],
       },
       {
@@ -52,8 +52,8 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
           "How does 24/7 Portfolio Autopilot work, and what is the advantage?",
         featured: true,
         answer: [
-          "You just push one button and let the ongoing magic run across your portfolio. Once you turn Autopilot on (Starter & Pro), outbound.ing continuously works through your active domains hands-free, 24/7 — no need to start a new campaign every morning.",
-          "Behind the scenes, Autopilot automatically picks the next eligible domain using your chosen priority order (Soonest Expiring First, Highest Price First, Lowest Price First, or Alphabetical), skips trademark-risk names, custom excluded patterns, and domains below your minimum asking price, runs 8-scope buyer discovery, filters by minimum fit score, verifies emails, writes tailored 1-to-1 AI pitches in your chosen playbook, sends safely paced across your connected mailboxes, follows up if there is no reply, and automatically moves on to the next domain.",
+          "You just push one button and let the ongoing magic run across your portfolio. Once you turn Autopilot on (included on Free, Starter & Pro right from the Campaigns page), outbound.ing continuously works through your active domains hands-free, 24/7 — no need to start a new campaign every morning.",
+          "Behind the scenes, Autopilot automatically picks the next eligible domain using your chosen priority order (Soonest Expiring First, Highest Price First, Lowest Price First, or Alphabetical), skips trademark-risk names, custom excluded patterns, and domains below your minimum asking price, runs 8-scope buyer discovery, filters by minimum fit score, verifies emails, writes pitches (Smart Templates on Free, or tailored 1-to-1 AI pitches on Starter & Pro), sends safely paced across your connected mailboxes, follows up if there is no reply, and automatically moves on to the next domain.",
           "The big advantage is consistency at scale: instead of leaving domains sitting idle waiting for manual research and outreach, your whole portfolio gets steady, thoughtful daily outbound — so you only need to step in when interested buyers reply to negotiate and close.",
         ],
       },
@@ -91,7 +91,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         featured: true,
         answer: [
           "Every plan enforces both a per-mailbox daily cap and an account-wide daily cap, and pacing runs independently per mailbox:",
-          "Free ($0/mo): 1 mailbox, max 10 emails/day per mailbox (10/day total). Starter ($5/mo): up to 2 mailboxes, max 50/day each (up to 100/day total). Pro ($12/mo): up to 5 mailboxes, max 120/day each (up to 360/day total).",
+          "Free ($0/mo): 1 mailbox, max 20 emails/day per mailbox (20/day total, Round 1 Autopilot with Smart Drafting & Picking). Starter ($5/mo): up to 2 mailboxes, max 50/day each (up to 100/day total, AI Drafting & Rounds 1–5). Pro ($12/mo): up to 5 mailboxes, max 120/day each (up to 360/day total, AI Drafting & Rounds 1–5).",
           "When you connect multiple mailboxes, the worker automatically rotates across them and paces each inbox independently — so connecting more warmed mailboxes increases daily volume safely without overloading a single address.",
         ],
       },
@@ -101,7 +101,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
           "What happens if a Pro user sets a daily limit above 80 emails/day per mailbox?",
         featured: true,
         answer: [
-          "Free is capped at 10/day and Starter is capped at 50/day per mailbox — both inside safe cold-outreach limits. On Pro, you can raise an individual mailbox cap up to 120/day (or set an Autopilot daily cap averaging above 80/day per active mailbox).",
+          "Free is capped at 20/day and Starter is capped at 50/day per mailbox — both inside safe cold-outreach limits. On Pro, you can raise an individual mailbox cap up to 120/day (or set an Autopilot daily cap averaging above 80/day per active mailbox).",
           "Whenever you select more than 80 emails/day per mailbox (when adding a mailbox, editing an existing mailbox's cap, or saving Autopilot settings), we show a high-volume risk warning and require you to explicitly accept the Terms of Service first. Overriding the recommended 80/day threshold is strictly at your own risk due to heightened chances of spam filtering, rate limits, suspension, and domain reputation damage.",
         ],
       },

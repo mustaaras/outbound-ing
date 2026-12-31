@@ -16,7 +16,6 @@ import { useEffect, useState } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import {
   AdminConsoleIcon,
-  AutopilotOrbIcon,
   BillingCardIcon,
   IntegrationsNodeIcon,
   MailboxGaugeIcon,
@@ -29,7 +28,6 @@ import { cn } from "@/lib/utils";
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Campaigns", icon: OutboundTrackIcon },
   { href: "/dashboard/portfolio", label: "Portfolio", icon: PortfolioSyncIcon },
-  { href: "/dashboard/autopilot", label: "Autopilot", icon: AutopilotOrbIcon },
   { href: "/dashboard/mailboxes", label: "Mailboxes", icon: MailboxGaugeIcon },
   { href: "/dashboard/integrations", label: "Integrations", icon: IntegrationsNodeIcon },
   { href: "/dashboard/billing", label: "Billing & Settings", icon: BillingCardIcon },
@@ -45,6 +43,7 @@ export function DashboardSidebar({
   sentToday,
   dailyCap,
   isAdmin = false,
+  autopilotActive = false,
   supportUnreadCount = 0,
   adminSupportUnreadCount = 0,
 }: {
@@ -54,6 +53,7 @@ export function DashboardSidebar({
   sentToday: number;
   dailyCap: number;
   isAdmin?: boolean;
+  autopilotActive?: boolean;
   supportUnreadCount?: number;
   adminSupportUnreadCount?: number;
 }) {
@@ -67,7 +67,6 @@ export function DashboardSidebar({
     href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(href);
 
   const isMoreActive =
-    pathname.startsWith("/dashboard/integrations") ||
     pathname.startsWith("/dashboard/billing") ||
     pathname.startsWith("/dashboard/support") ||
     pathname.startsWith("/dashboard/admin");
@@ -115,6 +114,7 @@ export function DashboardSidebar({
           const active = isActive(item.href);
           const isAdminLink = item.href === "/dashboard/admin";
           const isSupportLink = item.href === "/dashboard/support";
+          const isCampaignsLink = item.href === "/dashboard";
           return (
             <Link
               key={item.href}
@@ -134,6 +134,13 @@ export function DashboardSidebar({
                 )}
               />
               <span className="flex-1">{item.label}</span>
+              {isCampaignsLink && autopilotActive && (
+                <span
+                  title="24/7 Portfolio Autopilot active"
+                  aria-label="Autopilot active"
+                  className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+                />
+              )}
               {isSupportLink && supportUnreadCount > 0 && (
                 <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-zinc-950">
                   {supportUnreadCount}

@@ -116,7 +116,9 @@ export async function GET() {
       }),
       dailySentCountForUser(user.id),
       dailySentCountsByMailboxForUser(user.id),
-      getPortfolioAutopilotSummaryForUser(user.id),
+      getPortfolioAutopilotSummaryForUser(user.id, {
+        maxDiscoveryRounds: user.plan.maxDiscoveryRounds,
+      }),
       getUserMailboxes(user.id),
     ]);
 
@@ -156,6 +158,7 @@ export async function GET() {
         minFitScore: camp.minFitScore,
         outreachStyle: normalizeOutreachStyle(camp.outreachStyle),
         customInstructions: camp.customInstructions || null,
+        mailboxIds: camp.mailboxIds || [],
         status: camp.status,
         createdAt: camp.createdAt,
         totalJobs: jobs.length,
@@ -226,6 +229,7 @@ export async function GET() {
         maxCampaignsPerDay: user.plan.maxCampaignsPerDay,
         planId: user.plan.id,
         planName: user.plan.name,
+        aiEnabled: user.plan.aiEnabled,
         nextQuotaResetAt: getNextDailyQuotaResetAt().toISOString(),
         sendGapSeconds: getEffectiveSendGapSeconds(portfolioAutopilot.config),
         verifier: getVerifierInfo(),
@@ -294,6 +298,7 @@ export async function POST(req: Request) {
       minFitScore,
       outreachStyle,
       customInstructions,
+      mailboxIds,
       allowTrademark,
     } = payload || {};
 
@@ -343,7 +348,27 @@ export async function POST(req: Request) {
 
     const campaignMode = mode === "review" ? "review" : "autopilot";
     const finalOutreachStyle = normalizeOutreachStyle(outreachStyle);
-    const finalCustomInstructions = sanitizeCustomInstructions(customInstructions);
+    const finalCustomInstructions = user.plan.aiEnabled
+      ? sanitizeCustomInstructions(customInstructions)
+      : null;
+    const rawMailboxIds: string[] = Array.isArray(mailboxIds)
+      ? Array.from(
+          new Set<string>(
+            mailboxIds
+              .map((s: unknown) => String(s || "").trim())
+              .filter(Boolean)
+          )
+        )
+      : [];
+    const finalMailboxIds =
+      rawMailboxIds.length > 0
+        ? (
+            await db.outboundMailbox.findMany({
+              where: { userId: user.id, id: { in: rawMailboxIds } },
+              select: { id: true },
+            })
+          ).map((m) => m.id)
+        : [];
     const validScopes =
       Array.isArray(scopes) && scopes.length > 0
         ? scopes
@@ -407,6 +432,7 @@ export async function POST(req: Request) {
           minFitScore: cleanMinFitScore,
           outreachStyle: finalOutreachStyle,
           customInstructions: finalCustomInstructions,
+          mailboxIds: finalMailboxIds,
           status: "running",
         },
       });
@@ -456,6 +482,7 @@ export async function POST(req: Request) {
         minFitScore: cleanMinFitScore,
         outreachStyle: finalOutreachStyle,
         customInstructions: finalCustomInstructions,
+        mailboxIds: finalMailboxIds,
         status: "running",
       },
     });

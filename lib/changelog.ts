@@ -15,6 +15,31 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: "v1.6",
+    date: "December 31, 2026",
+    title: "Unified Campaigns & Bulk Autopilot, Free Autopilot & Mailbox Selection",
+    summary:
+      "A cleaner Campaigns workspace uniting Single and Bulk Autopilot, 24/7 Autopilot unlocked on the Free plan at 20 emails/day, and per-campaign sending mailbox selection.",
+    changes: [
+      {
+        tag: "New",
+        text: "Unified Single & Bulk launcher: run single-domain campaigns or activate 24/7 Bulk Portfolio Autopilot right from the Campaigns page, with Autopilot settings organized in a slide-over drawer.",
+      },
+      {
+        tag: "New",
+        text: "Preferred sending mailbox selection: pick one or multiple connected mailboxes for Bulk Autopilot and Single campaigns, or keep All active for automatic rotation.",
+      },
+      {
+        tag: "New",
+        text: "Expanded Free plan: includes 24/7 Portfolio Autopilot (Round 1) with Smart Drafting and a raised limit of 20 emails/day. Starter and Pro include AI-personalized outreach, custom instructions, multi-round discovery, and marketplace sync.",
+      },
+      {
+        tag: "Improved",
+        text: "Streamlined Campaigns dashboard with a cleaner layout, Active / Completed tabs, Live Activity open by default, and a compact actions menu.",
+      },
+    ],
+  },
+  {
     version: "v1.5",
     date: "December 31, 2026",
     title: "Multi-Round Buyer Discovery, Autopilot Cycling & Support Desk",

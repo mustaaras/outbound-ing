@@ -4,6 +4,7 @@ import {
   getEffectivePlan,
   HIGH_VOLUME_DAILY_CAP_THRESHOLD,
   PLANS,
+  type PlanLimits,
   type PlanTier,
 } from "@/lib/plans";
 import {
@@ -367,85 +368,67 @@ function getMailboxNextAllowedAt(
   return memNext ?? computedNext;
 }
 
-async function pickAvailableMailboxForUser(
+function pickFromMailboxPool(
   userId: string,
+  pool: DecryptedMailbox[],
   now: Date,
-  userDailyCap: number,
   sendGapSeconds: number,
-  maxPerMailboxDailyCap: number
-): Promise<{
+  maxPerMailboxDailyCap: number,
+  sentById: Map<string, number>,
+  lastSentById: Map<string, Date>,
+  preferredMailboxId?: string | null
+): {
   mailbox: DecryptedMailbox | null;
-  rateLimitedReason: string | null;
-  quotaReason: "plan" | "mailbox" | null;
-  sentToday: number;
-  sentById: Map<string, number>;
-  lastSentById: Map<string, Date>;
-  activeMailboxCount: number;
-  remainingMailboxCapacityExcludingPicked: number;
-}> {
-  const sentById = new Map<string, number>();
-  const lastSentById = new Map<string, Date>();
-
-  const sentToday = await dailySentCountForUser(userId, now);
-  if (sentToday >= userDailyCap) {
+  earliestNextAllowed: Date | null;
+  anyUnderCap: boolean;
+  remainingPoolCapacityExcludingPicked: number;
+} {
+  if (pool.length === 0) {
     return {
       mailbox: null,
-      rateLimitedReason: null,
-      quotaReason: "plan",
-      sentToday,
-      sentById,
-      lastSentById,
-      activeMailboxCount: 0,
-      remainingMailboxCapacityExcludingPicked: 0,
+      earliestNextAllowed: null,
+      anyUnderCap: false,
+      remainingPoolCapacityExcludingPicked: 0,
     };
   }
 
-  const mailboxes = await getDecryptedUserMailboxes(userId, {
-    onlyActive: true,
-  });
-  if (mailboxes.length === 0) {
-    return {
-      mailbox: null,
-      rateLimitedReason: null,
-      quotaReason: null,
-      sentToday,
-      sentById,
-      lastSentById,
-      activeMailboxCount: 0,
-      remainingMailboxCapacityExcludingPicked: 0,
-    };
-  }
+  const computeRemaining = (pickedId: string) =>
+    pool.reduce((sum, other) => {
+      if (other.id === pickedId) return sum;
+      const otherUsed = sentById.get(other.id) || 0;
+      const otherCap = Math.min(other.dailyCap, maxPerMailboxDailyCap);
+      return sum + Math.max(0, otherCap - otherUsed);
+    }, 0);
 
-  const mailboxIds = mailboxes.map((m) => m.id);
-
-  const [fetchedSentById, lastSentRows] = await Promise.all([
-    dailySentCountsByMailboxForUser(userId, mailboxIds, now),
-    db.outboundJob.groupBy({
-      by: ["senderMailboxId"],
-      where: {
-        status: { in: ["sent", "followed_up", "replied"] },
-        sentAt: { not: null },
-        senderMailboxId: { in: mailboxIds },
-      },
-      _max: { sentAt: true },
-    }),
-  ]);
-
-  for (const [id, count] of fetchedSentById.entries()) {
-    sentById.set(id, count);
-  }
-  for (const row of lastSentRows) {
-    if (row.senderMailboxId && row._max.sentAt) {
-      lastSentById.set(row.senderMailboxId, row._max.sentAt);
+  if (preferredMailboxId) {
+    const preferred = pool.find((m) => m.id === preferredMailboxId);
+    if (preferred) {
+      const used = sentById.get(preferred.id) || 0;
+      const cap = Math.min(preferred.dailyCap, maxPerMailboxDailyCap);
+      if (used < cap) {
+        const nextAllowed = getMailboxNextAllowedAt(
+          preferred.id,
+          sendGapSeconds,
+          lastSentById.get(preferred.id)
+        );
+        if (!nextAllowed || now >= nextAllowed) {
+          return {
+            mailbox: preferred,
+            earliestNextAllowed: null,
+            anyUnderCap: true,
+            remainingPoolCapacityExcludingPicked: computeRemaining(preferred.id),
+          };
+        }
+      }
     }
   }
 
   let earliestNextAllowed: Date | null = null;
   let anyUnderCap = false;
-  const startIdx = mailboxRotateByUser.get(userId) || 0;
-  for (let i = 0; i < mailboxes.length; i++) {
-    const idx = (startIdx + i) % mailboxes.length;
-    const mb = mailboxes[idx];
+  const startIdx = (mailboxRotateByUser.get(userId) || 0) % pool.length;
+  for (let i = 0; i < pool.length; i++) {
+    const idx = (startIdx + i) % pool.length;
+    const mb = pool[idx];
     const used = sentById.get(mb.id) || 0;
     const effectiveMbCap = Math.min(mb.dailyCap, maxPerMailboxDailyCap);
     if (used >= effectiveMbCap) continue;
@@ -463,40 +446,20 @@ async function pickAvailableMailboxForUser(
       continue;
     }
 
-    const remainingMailboxCapacityExcludingPicked = mailboxes.reduce(
-      (sum, other) => {
-        if (other.id === mb.id) return sum;
-        const otherUsed = sentById.get(other.id) || 0;
-        const otherCap = Math.min(other.dailyCap, maxPerMailboxDailyCap);
-        return sum + Math.max(0, otherCap - otherUsed);
-      },
-      0
-    );
-
-    mailboxRotateByUser.set(userId, (idx + 1) % mailboxes.length);
+    mailboxRotateByUser.set(userId, idx + 1);
     return {
       mailbox: mb,
-      rateLimitedReason: null,
-      quotaReason: null,
-      sentToday,
-      sentById,
-      lastSentById,
-      activeMailboxCount: mailboxes.length,
-      remainingMailboxCapacityExcludingPicked,
+      earliestNextAllowed: null,
+      anyUnderCap: true,
+      remainingPoolCapacityExcludingPicked: computeRemaining(mb.id),
     };
   }
 
   return {
     mailbox: null,
-    rateLimitedReason: earliestNextAllowed
-      ? `Next send allowed after ${earliestNextAllowed.toISOString()}.`
-      : null,
-    quotaReason: anyUnderCap ? null : "mailbox",
-    sentToday,
-    sentById,
-    lastSentById,
-    activeMailboxCount: mailboxes.length,
-    remainingMailboxCapacityExcludingPicked: 0,
+    earliestNextAllowed,
+    anyUnderCap,
+    remainingPoolCapacityExcludingPicked: 0,
   };
 }
 
@@ -514,6 +477,7 @@ export interface AutopilotConfigData {
   queuePriority: PortfolioPriority;
   outreachStyle: OutreachStyle;
   customInstructions: string | null;
+  mailboxIds: string[];
 }
 
 export interface PortfolioAutopilotSummary {
@@ -545,13 +509,30 @@ export function getDefaultAutopilotConfig(): AutopilotConfigData {
     queuePriority: "soonest_expiring",
     outreachStyle: "direct_owner",
     customInstructions: null,
+    mailboxIds: [],
   };
 }
 
 export async function getPortfolioAutopilotSummaryForUser(
-  userId: string
+  userId: string,
+  opts?: { maxDiscoveryRounds?: number }
 ): Promise<PortfolioAutopilotSummary> {
-  const row = await db.autopilotConfig.findUnique({ where: { userId } });
+  const [row, userRow] = await Promise.all([
+    db.autopilotConfig.findUnique({ where: { userId } }),
+    opts?.maxDiscoveryRounds !== undefined
+      ? Promise.resolve(null)
+      : db.user.findUnique({
+          where: { id: userId },
+          select: { email: true, planTier: true, subscriptionStatus: true },
+        }),
+  ]);
+  const maxDiscoveryRounds =
+    opts?.maxDiscoveryRounds ??
+    (userRow ? getEffectivePlan(userRow).maxDiscoveryRounds : PLANS.free.maxDiscoveryRounds);
+  const effectiveMaxAutopilotRounds = Math.min(
+    MAX_AUTOPILOT_DISCOVERY_ROUNDS,
+    Math.max(1, maxDiscoveryRounds)
+  );
   const config: AutopilotConfigData = row
     ? {
         enabled: row.enabled,
@@ -567,6 +548,7 @@ export async function getPortfolioAutopilotSummaryForUser(
         queuePriority: normalizePortfolioPriority(row.queuePriority),
         outreachStyle: normalizeOutreachStyle(row.outreachStyle),
         customInstructions: sanitizeCustomInstructions(row.customInstructions),
+        mailboxIds: row.mailboxIds || [],
       }
     : getDefaultAutopilotConfig();
 
@@ -641,7 +623,10 @@ export async function getPortfolioAutopilotSummaryForUser(
       for (const c of domainCamps) {
         maxRound = Math.max(maxRound, readDiscoveryMeta(c.analysis).round);
       }
-      if (!latestMeta.exhausted && maxRound < MAX_AUTOPILOT_DISCOVERY_ROUNDS) {
+      if (
+        !latestMeta.exhausted &&
+        maxRound < effectiveMaxAutopilotRounds
+      ) {
         cycleCandidates.push({
           name: d.name,
           price: d.askingPrice ?? null,
@@ -725,7 +710,14 @@ async function executePortfolioAutopilot(): Promise<OutboundAction[]> {
     where: { enabled: true },
     include: {
       user: {
-        select: { id: true, email: true, planTier: true, subscriptionStatus: true },
+        select: {
+          id: true,
+          email: true,
+          planTier: true,
+          subscriptionStatus: true,
+          campaignsCreatedToday: true,
+          campaignsCreatedDayKey: true,
+        },
       },
     },
   });
@@ -825,16 +817,27 @@ async function executePortfolioAutopilot(): Promise<OutboundAction[]> {
     ]);
     if (discoveringCount > 0 || inFlightCount > 0) continue;
 
-    // Only launch if user has at least 1 active mailbox
+    // Only launch if user has at least 1 active matching mailbox
+    const configuredMailboxIds = Array.isArray(cfg.mailboxIds)
+      ? cfg.mailboxIds.filter(Boolean)
+      : [];
     const mailboxCount = await db.outboundMailbox.count({
-      where: { userId, isActive: true },
+      where: {
+        userId,
+        isActive: true,
+        ...(configuredMailboxIds.length > 0
+          ? { id: { in: configuredMailboxIds } }
+          : {}),
+      },
     });
     if (mailboxCount === 0) continue;
 
     const minPrice = Math.max(0, cfg.minDomainPrice || 0);
     const queuePriority = normalizePortfolioPriority(cfg.queuePriority);
     const outreachStyle = normalizeOutreachStyle(cfg.outreachStyle);
-    const customInstructions = sanitizeCustomInstructions(cfg.customInstructions);
+    const customInstructions = plan.aiEnabled
+      ? sanitizeCustomInstructions(cfg.customInstructions)
+      : null;
     const [activeDomains, existingCampaigns] = await Promise.all([
       db.portfolioDomain.findMany({
         where: {
@@ -902,6 +905,23 @@ async function executePortfolioAutopilot(): Promise<OutboundAction[]> {
     });
 
     if (untouched) {
+      const startOfDay = getStartOfDailyQuotaWindow();
+      const todayKey = startOfDay.toISOString().slice(0, 10);
+      const dbCreatedToday = await db.outboundCampaign.count({
+        where: { userId, createdAt: { gte: startOfDay } },
+      });
+      const storedToday =
+        cfg.user.campaignsCreatedDayKey === todayKey
+          ? cfg.user.campaignsCreatedToday
+          : 0;
+      const createdToday = Math.max(dbCreatedToday, storedToday);
+      if (
+        plan.maxCampaignsPerDay !== null &&
+        createdToday >= plan.maxCampaignsPerDay
+      ) {
+        continue;
+      }
+
       const domainLower = untouched.name.trim().toLowerCase();
       const campaign = await db.outboundCampaign.create({
         data: {
@@ -917,7 +937,16 @@ async function executePortfolioAutopilot(): Promise<OutboundAction[]> {
           minFitScore,
           outreachStyle,
           customInstructions,
+          mailboxIds: configuredMailboxIds,
           status: "running",
+        },
+      });
+
+      await db.user.update({
+        where: { id: userId },
+        data: {
+          campaignsCreatedToday: createdToday + 1,
+          campaignsCreatedDayKey: todayKey,
         },
       });
 
@@ -925,7 +954,7 @@ async function executePortfolioAutopilot(): Promise<OutboundAction[]> {
         campaign.id,
         "info",
         "autopilot",
-        `Autopilot launched "${domainLower}"${untouched.askingPrice ? ` ($${untouched.askingPrice.toLocaleString("en-US")})` : ""} (${Math.round(cfg.sendGapSeconds / 60)}m pacing, min fit ${minFitScore}).`
+        `Autopilot launched "${domainLower}"${untouched.askingPrice ? ` ($${untouched.askingPrice.toLocaleString("en-US")})` : ""} (${Math.round(cfg.sendGapSeconds / 60)}m pacing, min fit ${minFitScore}${plan.aiEnabled ? "" : ", smart drafting"}).`
       );
 
       actions.push({
@@ -938,7 +967,11 @@ async function executePortfolioAutopilot(): Promise<OutboundAction[]> {
       continue;
     }
 
-    // Pass 2: all eligible domains finished Round 1 — cycle back for Round 2..MAX_AUTOPILOT_DISCOVERY_ROUNDS
+    // Pass 2: all eligible domains finished Round 1 — cycle back for Round 2..effectiveMaxAutopilotRounds
+    const effectiveMaxAutopilotRounds = Math.min(
+      MAX_AUTOPILOT_DISCOVERY_ROUNDS,
+      Math.max(1, plan.maxDiscoveryRounds)
+    );
     const cycleCandidates: Array<{
       domain: (typeof activeDomains)[number];
       latest: (typeof existingCampaigns)[number];
@@ -963,7 +996,10 @@ async function executePortfolioAutopilot(): Promise<OutboundAction[]> {
       for (const c of domainCamps) {
         maxRound = Math.max(maxRound, readDiscoveryMeta(c.analysis).round);
       }
-      if (latestMeta.exhausted || maxRound >= MAX_AUTOPILOT_DISCOVERY_ROUNDS) {
+      if (
+        latestMeta.exhausted ||
+        maxRound >= effectiveMaxAutopilotRounds
+      ) {
         continue;
       }
       cycleCandidates.push({ domain: d, latest, maxRound });
@@ -992,6 +1028,7 @@ async function executePortfolioAutopilot(): Promise<OutboundAction[]> {
           followUpDelayDays,
           outreachStyle,
           customInstructions,
+          mailboxIds: configuredMailboxIds,
           phase: "analyzing",
           status: "running",
           analysis: {
@@ -1031,6 +1068,7 @@ async function executePortfolioAutopilot(): Promise<OutboundAction[]> {
           minFitScore,
           outreachStyle,
           customInstructions,
+          mailboxIds: configuredMailboxIds,
           status: "running",
         },
       });
@@ -1147,10 +1185,12 @@ async function executeDiscoveryPhase(now: Date): Promise<OutboundAction[]> {
         candidate.id,
         "info",
         "analyzer",
-        `Analyzing "${sellDomain}" (word segmentation, TLD keywords, Datamuse synonyms & LLM personas)...`
+        candidatePlan.aiEnabled
+          ? `Analyzing "${sellDomain}" (word segmentation, TLD keywords, Datamuse synonyms & LLM personas)...`
+          : `Analyzing "${sellDomain}" (word segmentation, TLD keywords & smart buyer matching)...`
       );
       analysis = await analyzeDomain(sellDomain, {
-        useLlm: candidatePlan.id !== "free",
+        useLlm: candidatePlan.aiEnabled,
       });
       await logOutboundEvent(
         candidate.id,
@@ -1370,15 +1410,176 @@ async function executeSendPhase(batchSize: number): Promise<OutboundAction[]> {
     );
 
     const now = new Date();
-    const picked = await pickAvailableMailboxForUser(
-      userId,
-      now,
-      effectiveDailyCap,
-      sendGapSeconds,
-      plan.maxPerMailboxDailyCap
-    );
-    if (!picked.mailbox) {
-      if (picked.quotaReason) {
+    const sentToday = await dailySentCountForUser(userId, now);
+    if (sentToday >= effectiveDailyCap) {
+      const runningCamp = await db.outboundCampaign.findFirst({
+        where: { userId, status: "running" },
+        orderBy: { createdAt: "desc" },
+        select: { id: true },
+      });
+      if (runningCamp) {
+        await logDailyQuotaReachedOnce({
+          userId,
+          campaignId: runningCamp.id,
+          kind: "plan",
+          sentToday,
+          effectiveDailyCap,
+          planName: plan.name,
+          now,
+          maxPerMailboxDailyCap: plan.maxPerMailboxDailyCap,
+          activeMailboxCount: 0,
+          maxMailboxes: plan.maxMailboxes,
+          planDailyCap: plan.dailySendCap,
+        });
+      }
+      actions.push({
+        action: "daily_quota_full",
+        userId,
+        reason: `Daily quota reached (${sentToday}/${effectiveDailyCap}).`,
+      });
+      continue;
+    }
+
+    const userMailboxes = await getDecryptedUserMailboxes(userId, {
+      onlyActive: true,
+    });
+    if (userMailboxes.length === 0) continue;
+
+    const allMailboxIds = userMailboxes.map((m) => m.id);
+    const [fetchedSentById, lastSentRows, initialCandidates, followUpCandidates] =
+      await Promise.all([
+        dailySentCountsByMailboxForUser(userId, allMailboxIds, now),
+        db.outboundJob.groupBy({
+          by: ["senderMailboxId"],
+          where: {
+            status: { in: ["sent", "followed_up", "replied"] },
+            sentAt: { not: null },
+            senderMailboxId: { in: allMailboxIds },
+          },
+          _max: { sentAt: true },
+        }),
+        db.outboundJob.findMany({
+          where: {
+            status: "queued",
+            targetEmail: { not: "" },
+            scheduledFor: { lte: now },
+            campaign: { userId, status: "running" },
+          },
+          include: {
+            campaign: {
+              select: {
+                id: true,
+                name: true,
+                sellDomain: true,
+                askingPrice: true,
+                followUpEnabled: true,
+                followUpDelayDays: true,
+                outreachStyle: true,
+                customInstructions: true,
+                mailboxIds: true,
+              },
+            },
+          },
+          orderBy: [{ fitScore: "desc" }, { scheduledFor: "asc" }],
+          take: 20,
+        }),
+        db.outboundJob.findMany({
+          where: {
+            status: "sent",
+            followUpCount: 0,
+            followUpAt: { lte: now },
+            repliedAt: null,
+            targetEmail: { not: "" },
+            campaign: { userId, status: "running", followUpEnabled: true },
+          },
+          include: {
+            campaign: {
+              select: {
+                id: true,
+                name: true,
+                sellDomain: true,
+                askingPrice: true,
+                followUpEnabled: true,
+                followUpDelayDays: true,
+                outreachStyle: true,
+                customInstructions: true,
+                mailboxIds: true,
+              },
+            },
+          },
+          orderBy: { followUpAt: "asc" },
+          take: 20,
+        }),
+      ]);
+
+    const sentById = new Map<string, number>();
+    const lastSentById = new Map<string, Date>();
+    for (const [id, count] of fetchedSentById.entries()) {
+      sentById.set(id, count);
+    }
+    for (const mbRow of lastSentRows) {
+      if (mbRow.senderMailboxId && mbRow._max.sentAt) {
+        lastSentById.set(mbRow.senderMailboxId, mbRow._max.sentAt);
+      }
+    }
+
+    const candidates = [
+      ...initialCandidates.map((j) => ({ job: j, isFollowUp: false })),
+      ...followUpCandidates.map((j) => ({ job: j, isFollowUp: true })),
+    ];
+    if (candidates.length === 0) continue;
+
+    let selectedJob: (typeof initialCandidates)[number] | null = null;
+    let selectedIsFollowUp = false;
+    let sendMailbox: DecryptedMailbox | null = null;
+    let selectedPoolSize = 0;
+    let remainingPoolCapacityExcludingPicked = 0;
+    let anyPoolChecked = false;
+    let anyUnderCap = false;
+    let earliestNextAllowed: Date | null = null;
+
+    for (const cand of candidates) {
+      const allowedIds = Array.isArray(cand.job.campaign.mailboxIds)
+        ? cand.job.campaign.mailboxIds.filter(Boolean)
+        : [];
+      const pool =
+        allowedIds.length > 0
+          ? userMailboxes.filter((m) => allowedIds.includes(m.id))
+          : userMailboxes;
+      // Never silently fall back to unselected mailboxes when explicit mailboxIds are configured
+      if (pool.length === 0) continue;
+
+      anyPoolChecked = true;
+      const attempt = pickFromMailboxPool(
+        userId,
+        pool,
+        now,
+        sendGapSeconds,
+        plan.maxPerMailboxDailyCap,
+        sentById,
+        lastSentById,
+        cand.isFollowUp ? cand.job.senderMailboxId : null
+      );
+      if (attempt.mailbox) {
+        selectedJob = cand.job;
+        selectedIsFollowUp = cand.isFollowUp;
+        sendMailbox = attempt.mailbox;
+        selectedPoolSize = pool.length;
+        remainingPoolCapacityExcludingPicked =
+          attempt.remainingPoolCapacityExcludingPicked;
+        break;
+      }
+      if (attempt.anyUnderCap) anyUnderCap = true;
+      if (
+        attempt.earliestNextAllowed &&
+        (!earliestNextAllowed || attempt.earliestNextAllowed < earliestNextAllowed)
+      ) {
+        earliestNextAllowed = attempt.earliestNextAllowed;
+      }
+    }
+
+    if (!selectedJob || !sendMailbox) {
+      if (anyPoolChecked && !anyUnderCap) {
         const runningCamp = await db.outboundCampaign.findFirst({
           where: { userId, status: "running" },
           orderBy: { createdAt: "desc" },
@@ -1388,13 +1589,13 @@ async function executeSendPhase(batchSize: number): Promise<OutboundAction[]> {
           await logDailyQuotaReachedOnce({
             userId,
             campaignId: runningCamp.id,
-            kind: picked.quotaReason,
-            sentToday: picked.sentToday,
+            kind: "mailbox",
+            sentToday,
             effectiveDailyCap,
             planName: plan.name,
             now,
             maxPerMailboxDailyCap: plan.maxPerMailboxDailyCap,
-            activeMailboxCount: picked.activeMailboxCount,
+            activeMailboxCount: userMailboxes.length,
             maxMailboxes: plan.maxMailboxes,
             planDailyCap: plan.dailySendCap,
           });
@@ -1402,77 +1603,28 @@ async function executeSendPhase(batchSize: number): Promise<OutboundAction[]> {
         actions.push({
           action: "daily_quota_full",
           userId,
-          reason:
-            picked.quotaReason === "plan"
-              ? `Daily quota reached (${picked.sentToday}/${effectiveDailyCap}).`
-              : "All active mailboxes reached their daily cap.",
+          reason: "All active mailboxes reached their daily cap.",
         });
-      } else if (picked.rateLimitedReason) {
+      } else if (earliestNextAllowed) {
         actions.push({
           action: "rate_limited",
           userId,
-          reason: picked.rateLimitedReason,
+          reason: `Next send allowed after ${earliestNextAllowed.toISOString()}.`,
         });
       }
       continue;
     }
-    const mailbox = picked.mailbox;
 
-    // Pick 1 ready job for this user per tick (initial first, then follow-up)
-    const initialJob = await db.outboundJob.findFirst({
-      where: {
-        status: "queued",
-        targetEmail: { not: "" },
-        scheduledFor: { lte: now },
-        campaign: { userId, status: "running" },
-      },
-      include: {
-        campaign: {
-          select: {
-            id: true,
-            name: true,
-            sellDomain: true,
-            askingPrice: true,
-            followUpEnabled: true,
-            followUpDelayDays: true,
-            outreachStyle: true,
-            customInstructions: true,
-          },
-        },
-      },
-      orderBy: [{ fitScore: "desc" }, { scheduledFor: "asc" }],
-    });
-
-    const isFollowUp = !initialJob;
-    const job =
-      initialJob ??
-      (await db.outboundJob.findFirst({
-        where: {
-          status: "sent",
-          followUpCount: 0,
-          followUpAt: { lte: now },
-          repliedAt: null,
-          targetEmail: { not: "" },
-          campaign: { userId, status: "running", followUpEnabled: true },
-        },
-        include: {
-          campaign: {
-            select: {
-              id: true,
-              name: true,
-              sellDomain: true,
-              askingPrice: true,
-              followUpEnabled: true,
-              followUpDelayDays: true,
-              outreachStyle: true,
-              customInstructions: true,
-            },
-          },
-        },
-        orderBy: { followUpAt: "asc" },
-      }));
-
-    if (!job) continue;
+    const job = selectedJob;
+    const isFollowUp = selectedIsFollowUp;
+    const picked = {
+      mailbox: sendMailbox,
+      sentToday,
+      sentById,
+      activeMailboxCount: selectedPoolSize,
+      remainingMailboxCapacityExcludingPicked:
+        remainingPoolCapacityExcludingPicked,
+    };
 
     const targetEmail = job.targetEmail.trim().toLowerCase();
     const optOutSet = await batchCheckOptOut([targetEmail]);
@@ -1616,25 +1768,8 @@ async function executeSendPhase(batchSize: number): Promise<OutboundAction[]> {
       if (claimed.count === 0) continue;
     }
 
-    // For follow-ups, try to reuse the exact mailbox that sent the original pitch
-    // if it is still under its daily cap and past its per-mailbox send gap
-    let sendMailbox = mailbox;
-    if (isFollowUp && job.senderMailboxId) {
-      const userMbs = await getDecryptedUserMailboxes(userId, { onlyActive: true });
-      const orig = userMbs.find((m) => m.id === job.senderMailboxId);
-      if (orig) {
-        const origUsed = picked.sentById.get(orig.id) || 0;
-        const origCap = Math.min(orig.dailyCap, plan.maxPerMailboxDailyCap);
-        const origNextAllowed = getMailboxNextAllowedAt(
-          orig.id,
-          sendGapSeconds,
-          picked.lastSentById.get(orig.id)
-        );
-        if (origUsed < origCap && (!origNextAllowed || now >= origNextAllowed)) {
-          sendMailbox = orig;
-        }
-      }
-    }
+    // `sendMailbox` is already resolved from this campaign's allowed active mailbox pool
+    // (preferring the original sender mailbox on follow-ups when eligible).
 
     try {
       let subject = job.subject;
@@ -1940,9 +2075,11 @@ async function executeEnrichPhase(
   );
 
   const remainingSlotsByCampaign = new Map<string, number>();
+  const planByCampaignId = new Map<string, PlanLimits>();
   const eligibleCampaignIds: string[] = [];
   for (const camp of runningCampaignsWithPending) {
     const plan = getEffectivePlan(camp.user);
+    planByCampaignId.set(camp.id, plan);
     const bufferLimit = Math.min(
       MAX_READY_DRAFT_BUFFER,
       plan.maxProspectsPerCampaign
@@ -2206,6 +2343,7 @@ async function executeEnrichPhase(
         industry?: string;
         upgradeAngles?: string[];
       } | null;
+      const jobPlan = planByCampaignId.get(job.campaignId) ?? PLANS.free;
       const pitch = await generatePersonalizedPitch({
         sellDomain,
         targetDomain,
@@ -2222,7 +2360,10 @@ async function executeEnrichPhase(
           ? analysisObj.upgradeAngles
           : null,
         outreachStyle: job.campaign.outreachStyle,
-        customInstructions: job.campaign.customInstructions,
+        customInstructions: jobPlan.aiEnabled
+          ? job.campaign.customInstructions
+          : null,
+        useAi: jobPlan.aiEnabled,
       });
 
       if (pitch.skipped) {

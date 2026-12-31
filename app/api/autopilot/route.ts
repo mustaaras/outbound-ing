@@ -23,7 +23,9 @@ export async function GET() {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const summary = await getPortfolioAutopilotSummaryForUser(user.id);
+  const summary = await getPortfolioAutopilotSummaryForUser(user.id, {
+    maxDiscoveryRounds: user.plan.maxDiscoveryRounds,
+  });
   const mailboxCount = await db.outboundMailbox.count({
     where: { userId: user.id, isActive: true },
   });
@@ -61,12 +63,30 @@ export async function PUT(req: Request) {
         Number(body?.sendGapSeconds) || DEFAULT_SEND_GAP_SECONDS
       )
     );
-    const activeMailboxes = Math.max(
-      1,
-      await db.outboundMailbox.count({
-        where: { userId: user.id, isActive: true },
-      })
-    );
+    const rawMailboxIds: string[] = Array.isArray(body?.mailboxIds)
+      ? Array.from(
+          new Set<string>(
+            body.mailboxIds
+              .map((s: unknown) => String(s || "").trim())
+              .filter(Boolean)
+          )
+        )
+      : [];
+    const validatedMailboxes =
+      rawMailboxIds.length > 0
+        ? await db.outboundMailbox.findMany({
+            where: { userId: user.id, id: { in: rawMailboxIds } },
+            select: { id: true, isActive: true },
+          })
+        : [];
+    const mailboxIds = validatedMailboxes.map((m) => m.id);
+    const activeMailboxesCount =
+      mailboxIds.length > 0
+        ? validatedMailboxes.filter((m) => m.isActive).length
+        : await db.outboundMailbox.count({
+            where: { userId: user.id, isActive: true },
+          });
+    const activeMailboxes = Math.max(1, activeMailboxesCount);
     const dailySendCap = Math.max(
       1,
       Math.min(user.plan.dailySendCap, Number(body?.dailySendCap) || user.plan.dailySendCap)
@@ -114,9 +134,9 @@ export async function PUT(req: Request) {
         : [...ALL_CAMPAIGN_SCOPES];
     const queuePriority = normalizePortfolioPriority(body?.queuePriority);
     const outreachStyle = normalizeOutreachStyle(body?.outreachStyle);
-    const customInstructions = sanitizeCustomInstructions(
-      body?.customInstructions
-    );
+    const customInstructions = user.plan.aiEnabled
+      ? sanitizeCustomInstructions(body?.customInstructions)
+      : null;
 
     await db.autopilotConfig.upsert({
       where: { userId: user.id },
@@ -134,6 +154,7 @@ export async function PUT(req: Request) {
         queuePriority,
         outreachStyle,
         customInstructions,
+        mailboxIds,
       },
       create: {
         userId: user.id,
@@ -150,6 +171,7 @@ export async function PUT(req: Request) {
         queuePriority,
         outreachStyle,
         customInstructions,
+        mailboxIds,
       },
     });
 
@@ -158,7 +180,9 @@ export async function PUT(req: Request) {
       triggerWorkerNow();
     }
 
-    const summary = await getPortfolioAutopilotSummaryForUser(user.id);
+    const summary = await getPortfolioAutopilotSummaryForUser(user.id, {
+      maxDiscoveryRounds: user.plan.maxDiscoveryRounds,
+    });
     return NextResponse.json({ success: true, ...summary, plan: user.plan });
   } catch (err: unknown) {
     console.error("[Autopilot] PUT failed:", err);

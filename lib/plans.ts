@@ -15,6 +15,7 @@ export interface PlanLimits {
   maxDiscoveryRounds: number;
   dailySendCap: number;
   autopilotEnabled: boolean;
+  aiEnabled: boolean;
   marketplaceSyncEnabled: boolean;
   description: string;
   features: string[];
@@ -26,22 +27,24 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
     name: "Free",
     priceMonthly: 0,
     maxMailboxes: 1,
-    maxPerMailboxDailyCap: 10,
+    maxPerMailboxDailyCap: 20,
     maxDomains: null,
     maxActiveCampaigns: 1,
     maxCampaignsPerDay: 3,
     maxProspectsPerCampaign: 15,
     maxDiscoveryRounds: 1,
-    dailySendCap: 10,
-    autopilotEnabled: false,
+    dailySendCap: 20,
+    autopilotEnabled: true,
+    aiEnabled: false,
     marketplaceSyncEnabled: false,
-    description: "Test the discovery & pitch engine on your top domains.",
+    description:
+      "Run smart buyer discovery & 24/7 Autopilot on your portfolio for free.",
     features: [
       "1 sending mailbox (SMTP/IMAP)",
       "Unlimited portfolio domains (manual / CSV)",
-      "1 active campaign at a time (up to 3/day)",
-      "10 emails sent / day",
-      "8-scope buyer discovery + AI pitches",
+      "24/7 Portfolio Autopilot (Round 1)",
+      "20 emails sent / day",
+      "8-scope smart buyer picking & templates",
       "Email verification & draft review",
     ],
   },
@@ -58,6 +61,7 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
     maxDiscoveryRounds: 5,
     dailySendCap: 100,
     autopilotEnabled: true,
+    aiEnabled: true,
     marketplaceSyncEnabled: true,
     description: "For active investors running steady end-user outreach.",
     features: [
@@ -65,8 +69,9 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
       "Unlimited portfolio domains",
       "5 active campaigns at a time",
       "Up to 100 emails sent / day",
+      "AI buyer analysis, 1-to-1 AI pitches & custom instructions",
+      "24/7 Portfolio Autopilot (up to 5 discovery rounds)",
       "Afternic & Spaceship SellerHub API sync",
-      "24/7 Portfolio Autopilot + IMAP sync",
     ],
   },
   pro: {
@@ -82,6 +87,7 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
     maxDiscoveryRounds: 5,
     dailySendCap: 360,
     autopilotEnabled: true,
+    aiEnabled: true,
     marketplaceSyncEnabled: true,
     description: "High-volume outbound for serious portfolios & brokers.",
     features: [
@@ -89,8 +95,9 @@ export const PLANS: Record<PlanTier, PlanLimits> = {
       "Unlimited portfolio domains",
       "25 active campaigns at a time",
       "Up to 360 emails sent / day",
+      "AI buyer analysis, 1-to-1 AI pitches & custom instructions",
+      "24/7 Portfolio Autopilot (up to 5 discovery rounds)",
       "Afternic & Spaceship SellerHub API sync",
-      "24/7 Portfolio Autopilot + priority throughput",
     ],
   },
 };

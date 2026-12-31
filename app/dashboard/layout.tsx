@@ -31,7 +31,7 @@ export default async function DashboardLayout({
       dailySentCountForUser(user.id),
       db.autopilotConfig.findUnique({
         where: { userId: user.id },
-        select: { dailySendCap: true },
+        select: { enabled: true, dailySendCap: true },
       }),
       db.supportTicket
         .count({ where: { userId: user.id, userHasUnread: true } })
@@ -58,6 +58,7 @@ export default async function DashboardLayout({
         sentToday={sentToday}
         dailyCap={dailyCap}
         isAdmin={user.isAdmin}
+        autopilotActive={Boolean(autopilot?.enabled)}
         supportUnreadCount={supportUnreadCount}
         adminSupportUnreadCount={adminSupportUnreadCount}
       />
