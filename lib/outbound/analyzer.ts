@@ -155,6 +155,10 @@ const BRAND_WORDS = new Set<string>([
     'violet', 'virtue', 'vision', 'visual', 'volume', 'voting', 'voyage', 'wallet', 'wander',
     'wealth', 'weekly', 'weight', 'widget', 'window', 'winner', 'winter', 'wiring', 'wizard',
     'worker', 'writer', 'yellow',
+    'camp', 'camps', 'campground', 'campgrounds', 'ground', 'grounds', 'park', 'parks',
+    'trail', 'trails', 'outdoor', 'outdoors', 'cabin', 'cabins', 'lodge', 'hotel', 'hotels',
+    'beach', 'mountain', 'lake', 'forest', 'river', 'creek', 'wild', 'rv',
+    'ca', 'ny', 'tx', 'fl', 'uk', 'us', 'eu',
 ]);
 
 // Also include common suffixes/short tokens used in tech domains.

@@ -2,7 +2,12 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getAuthedUser } from "@/lib/auth-helper";
 import { safeDecrypt } from "@/lib/crypto";
-import { MAILBOX_PRESETS, testSmtpConnection, type MailboxProvider } from "@/lib/outbound/mailer";
+import {
+  MAILBOX_PRESETS,
+  normalizeSmtpPassword,
+  testSmtpConnection,
+  type MailboxProvider,
+} from "@/lib/outbound/mailer";
 import { testImapConnection } from "@/lib/outbound/imap-sync";
 
 export async function POST(req: Request) {
@@ -35,7 +40,11 @@ export async function POST(req: Request) {
       smtpPort = existing.smtpPort;
       smtpSecure = existing.smtpSecure;
       smtpUser = existing.smtpUser;
-      smtpPass = safeDecrypt(existing.smtpPass) || "";
+      smtpPass = normalizeSmtpPassword(
+        safeDecrypt(existing.smtpPass) || "",
+        existing.provider,
+        smtpHost
+      );
       imapHost = existing.imapHost || "";
       imapPort = existing.imapPort;
       imapEnabled = existing.imapEnabled;
@@ -54,7 +63,11 @@ export async function POST(req: Request) {
           ? body.smtpSecure
           : smtpPort === 465;
       smtpUser = String(body?.smtpUser || body?.fromAddress || "").trim();
-      smtpPass = String(body?.smtpPass || "");
+      smtpPass = normalizeSmtpPassword(
+        String(body?.smtpPass || ""),
+        provider,
+        smtpHost
+      );
       imapHost = String(body?.imapHost || preset.imapHost || "").trim();
       imapPort = Number(body?.imapPort) || preset.imapPort || 993;
       imapEnabled =

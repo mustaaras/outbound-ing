@@ -25,7 +25,10 @@ import {
   type PortfolioPriority,
 } from "@/lib/outbound/strategies";
 import {
+  formatSmtpAuthHint,
   getDecryptedUserMailboxes,
+  invalidateMailboxTransporter,
+  isPermanentSmtpAuthError,
   sendOutboundEmail,
   type DecryptedMailbox,
 } from "@/lib/outbound/mailer";
@@ -1694,6 +1697,71 @@ async function executeSendPhase(batchSize: number): Promise<OutboundAction[]> {
       const msg = err instanceof Error ? err.message : "SMTP sending failed.";
       const attempts = job.retryCount ?? 0;
 
+      if (isPermanentSmtpAuthError(err)) {
+        const authHint = formatSmtpAuthHint(sendMailbox.provider, msg);
+        invalidateMailboxTransporter(sendMailbox.id);
+
+        await db.outboundMailbox
+          .update({
+            where: { id: sendMailbox.id },
+            data: { isActive: false, lastError: authHint.slice(0, 220) },
+          })
+          .catch(() => undefined);
+
+        if (isFollowUp) {
+          await db.outboundJob.update({
+            where: { id: job.id },
+            data: {
+              status: "sent",
+              error: `Paused — mailbox auth failed: ${authHint}`,
+            },
+          });
+        } else {
+          await db.outboundJob.update({
+            where: { id: job.id },
+            data: {
+              status: "queued",
+              scheduledFor: new Date(Date.now() + 60_000),
+              error: `Paused — mailbox auth failed: ${authHint}`,
+            },
+          });
+        }
+
+        const remainingActive = await db.outboundMailbox.count({
+          where: { userId, isActive: true },
+        });
+        if (remainingActive === 0) {
+          await db.outboundCampaign.updateMany({
+            where: { userId, status: "running" },
+            data: { status: "paused" },
+          });
+          await logOutboundEvent(
+            job.campaignId,
+            "error",
+            "mailer",
+            `Paused mailbox ${sendMailbox.fromAddress} and active campaign(s) — ${authHint} Update the password in Mailboxes, test the connection, and resume.`
+          );
+        } else {
+          await logOutboundEvent(
+            job.campaignId,
+            "error",
+            "mailer",
+            `Paused mailbox ${sendMailbox.fromAddress} due to SMTP authentication failure (${authHint}). Queued emails will use your other active mailbox(es).`
+          );
+        }
+
+        actions.push({
+          action: "failed_sending",
+          userId,
+          domain: job.domainName,
+          error: authHint,
+          isFollowUp,
+        });
+        continue;
+      }
+
+      nextSendAllowedByMailbox.set(sendMailbox.id, new Date(Date.now() + 30_000));
+
       await db.outboundMailbox
         .update({
           where: { id: sendMailbox.id },
@@ -2118,7 +2186,7 @@ async function executeCampaignCompletion(): Promise<OutboundAction[]> {
   if (activeCampaigns.length === 0) return actions;
 
   const campaignIds = activeCampaigns.map((c) => c.id);
-  const [inFlightCounts, pendingFollowUps] = await Promise.all([
+  const [inFlightCounts, pendingFollowUps, statusCounts] = await Promise.all([
     db.outboundJob.groupBy({
       by: ["campaignId"],
       where: {
@@ -2138,25 +2206,82 @@ async function executeCampaignCompletion(): Promise<OutboundAction[]> {
       },
       _count: { id: true },
     }),
+    db.outboundJob.groupBy({
+      by: ["campaignId", "status"],
+      where: { campaignId: { in: campaignIds } },
+      _count: { id: true },
+    }),
   ]);
 
   const hasInFlight = new Set(inFlightCounts.map((r) => r.campaignId));
   const hasFollowUps = new Set(pendingFollowUps.map((r) => r.campaignId));
+  const sentCountByCampaign = new Map<string, number>();
+  const failedCountByCampaign = new Map<string, number>();
+
+  for (const row of statusCounts) {
+    if (
+      row.status === "sent" ||
+      row.status === "followed_up" ||
+      row.status === "replied"
+    ) {
+      sentCountByCampaign.set(
+        row.campaignId,
+        (sentCountByCampaign.get(row.campaignId) || 0) + row._count.id
+      );
+    } else if (row.status === "failed") {
+      failedCountByCampaign.set(
+        row.campaignId,
+        (failedCountByCampaign.get(row.campaignId) || 0) + row._count.id
+      );
+    }
+  }
 
   for (const camp of activeCampaigns) {
     if (hasInFlight.has(camp.id)) continue;
     if (camp.followUpEnabled && hasFollowUps.has(camp.id)) continue;
 
+    const sentLike = sentCountByCampaign.get(camp.id) || 0;
+    const failedCount = failedCountByCampaign.get(camp.id) || 0;
+
+    if (sentLike === 0 && failedCount > 0) {
+      await db.outboundCampaign.update({
+        where: { id: camp.id },
+        data: { status: "paused", phase: "processing" },
+      });
+      await logOutboundEvent(
+        camp.id,
+        "error",
+        "campaign",
+        `Campaign "${camp.name}" paused — 0 emails sent (${failedCount} failed). Check your mailbox connection and retry failed emails.`
+      );
+      actions.push({
+        action: "campaign_paused",
+        userId: camp.userId,
+        campaignId: camp.id,
+        campaignName: camp.name,
+      });
+      continue;
+    }
+
     await db.outboundCampaign.update({
       where: { id: camp.id },
       data: { status: "completed", phase: "completed" },
     });
-    await logOutboundEvent(
-      camp.id,
-      "success",
-      "campaign",
-      `Campaign "${camp.name}" completed.`
-    );
+    if (failedCount > 0) {
+      await logOutboundEvent(
+        camp.id,
+        "warning",
+        "campaign",
+        `Campaign "${camp.name}" completed with ${sentLike} sent and ${failedCount} failed.`
+      );
+    } else {
+      await logOutboundEvent(
+        camp.id,
+        "success",
+        "campaign",
+        `Campaign "${camp.name}" completed (${sentLike} sent).`
+      );
+    }
     actions.push({
       action: "campaign_completed",
       userId: camp.userId,

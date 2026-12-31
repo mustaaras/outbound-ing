@@ -1,12 +1,16 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getAuthedUser } from "@/lib/auth-helper";
-import { encryptSecret } from "@/lib/crypto";
+import { encryptSecret, safeDecrypt } from "@/lib/crypto";
 import { HIGH_VOLUME_DAILY_CAP_THRESHOLD } from "@/lib/plans";
 import {
+  formatSmtpAuthHint,
   getUserMailboxes,
   invalidateMailboxTransporter,
+  isPermanentSmtpAuthError,
   MAILBOX_PRESETS,
+  normalizeSmtpPassword,
+  testSmtpConnection,
   type MailboxProvider,
 } from "@/lib/outbound/mailer";
 
@@ -79,8 +83,12 @@ export async function POST(req: Request) {
       body?.fromName || user.senderName || user.name || ""
     ).trim();
     const smtpUser = String(body?.smtpUser || fromAddress).trim();
-    const smtpPass = String(body?.smtpPass || "");
     const smtpHost = String(body?.smtpHost || preset.smtpHost).trim();
+    const smtpPass = normalizeSmtpPassword(
+      String(body?.smtpPass || ""),
+      provider,
+      smtpHost
+    );
     const smtpPort = Number(body?.smtpPort) || preset.smtpPort;
     const smtpSecure =
       typeof body?.smtpSecure === "boolean"
@@ -138,6 +146,20 @@ export async function POST(req: Request) {
       );
     }
 
+    const smtpCheck = await testSmtpConnection({
+      smtpHost,
+      smtpPort,
+      smtpSecure,
+      smtpUser,
+      smtpPass,
+    });
+    if (!smtpCheck.ok) {
+      const error = isPermanentSmtpAuthError(smtpCheck.error)
+        ? formatSmtpAuthHint(provider, smtpCheck.error || "")
+        : `SMTP connection failed: ${smtpCheck.error || "unable to connect"}`;
+      return NextResponse.json({ error }, { status: 400 });
+    }
+
     const encryptedPass = encryptSecret(smtpPass);
 
     const created = await db.outboundMailbox.create({
@@ -158,7 +180,8 @@ export async function POST(req: Request) {
         imapEnabled,
         dailyCap,
         isActive: true,
-        lastVerifiedAt: body?.verified === true ? new Date() : null,
+        lastVerifiedAt: new Date(),
+        lastError: null,
       },
       select: {
         id: true,
@@ -219,8 +242,14 @@ export async function PATCH(req: Request) {
       data.smtpSecure = body.smtpSecure;
     if (typeof body.smtpUser === "string" && body.smtpUser.trim())
       data.smtpUser = body.smtpUser.trim();
-    if (typeof body.smtpPass === "string" && body.smtpPass.length > 0) {
-      data.smtpPass = encryptSecret(body.smtpPass);
+    const effectiveHost =
+      typeof data.smtpHost === "string" ? data.smtpHost : existing.smtpHost;
+    const normalizedNewPass =
+      typeof body.smtpPass === "string" && body.smtpPass.length > 0
+        ? normalizeSmtpPassword(body.smtpPass, existing.provider, effectiveHost)
+        : null;
+    if (normalizedNewPass !== null && normalizedNewPass.length > 0) {
+      data.smtpPass = encryptSecret(normalizedNewPass);
       data.lastError = null;
     }
     if (body.imapHost !== undefined)
@@ -253,6 +282,62 @@ export async function PATCH(req: Request) {
     }
     if (typeof body.isActive === "boolean") {
       data.isActive = body.isActive;
+    }
+
+    const smtpSettingsChanged =
+      (typeof body.smtpHost === "string" && body.smtpHost.trim().length > 0) ||
+      body.smtpPort !== undefined ||
+      typeof body.smtpSecure === "boolean" ||
+      (typeof body.smtpUser === "string" && body.smtpUser.trim().length > 0) ||
+      (typeof body.smtpPass === "string" && body.smtpPass.length > 0);
+    const enablingMailbox = body.isActive === true && !existing.isActive;
+
+    if (smtpSettingsChanged || enablingMailbox) {
+      const effectivePort =
+        typeof data.smtpPort === "number" ? data.smtpPort : existing.smtpPort;
+      const effectiveSecure =
+        typeof data.smtpSecure === "boolean"
+          ? data.smtpSecure
+          : existing.smtpSecure;
+      const effectiveUser =
+        typeof data.smtpUser === "string" ? data.smtpUser : existing.smtpUser;
+      const effectivePass =
+        normalizedNewPass !== null
+          ? normalizedNewPass
+          : normalizeSmtpPassword(
+              safeDecrypt(existing.smtpPass) || "",
+              existing.provider,
+              effectiveHost
+            );
+
+      if (!effectivePass) {
+        return NextResponse.json(
+          { error: "SMTP password / App Password is required." },
+          { status: 400 }
+        );
+      }
+
+      const smtpCheck = await testSmtpConnection({
+        smtpHost: effectiveHost,
+        smtpPort: effectivePort,
+        smtpSecure: effectiveSecure,
+        smtpUser: effectiveUser,
+        smtpPass: effectivePass,
+      });
+
+      if (!smtpCheck.ok) {
+        const error = isPermanentSmtpAuthError(smtpCheck.error)
+          ? formatSmtpAuthHint(existing.provider, smtpCheck.error || "")
+          : `SMTP connection failed: ${smtpCheck.error || "unable to connect"}`;
+        await db.outboundMailbox.update({
+          where: { id: existing.id },
+          data: { lastError: error.slice(0, 220) },
+        });
+        return NextResponse.json({ error }, { status: 400 });
+      }
+
+      data.lastVerifiedAt = new Date();
+      data.lastError = null;
     }
 
     const updated = await db.outboundMailbox.update({

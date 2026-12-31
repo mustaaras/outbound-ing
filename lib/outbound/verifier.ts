@@ -59,6 +59,15 @@ const SINKHOLE_LOCAL_PARTS = new Set<string>([
     'void', 'blackhole', 'example', 'test', 'root',
 ]);
 
+const SINKHOLE_LOCAL_PART_REGEX =
+    /(abuse|dmca|takedown|spamtrap|complaints?|phishing|no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer[-_.]?daemon|postmaster|hostmaster|unsubscribe|bounces?|whois|registrar)/i;
+
+const REGISTRAR_ABUSE_DOMAINS = new Set<string>([
+    'markmonitor.com', 'cscglobal.com', 'cscdbs.com', 'safenames.net', 'comlaude.com',
+    'corporatedomains.com', 'whoisguard.com', 'withheldforprivacy.com',
+    'contactprivacy.com', 'domainsbyproxy.com', 'privacyguardian.org', 'redactedforprivacy.com',
+]);
+
 const ROLE_LOCAL_PARTS = new Set<string>([
     'info', 'hello', 'hi', 'contact', 'sales', 'support', 'admin', 'team',
     'office', 'press', 'marketing', 'billing', 'help', 'legal', 'privacy',
@@ -188,8 +197,15 @@ function validateSyntaxAndHygiene(email: string): {
 
     const isRole = ROLE_LOCAL_PARTS.has(local);
 
-    if (SINKHOLE_LOCAL_PARTS.has(local)) {
+    if (SINKHOLE_LOCAL_PARTS.has(local) || SINKHOLE_LOCAL_PART_REGEX.test(local)) {
         return { valid: false, local, domain, isRole, isDisposable: false, reason: `Non-deliverable sinkhole/trap address (${local}@)` };
+    }
+
+    const isRegistrarAbuseDomain =
+        REGISTRAR_ABUSE_DOMAINS.has(domain) ||
+        Array.from(REGISTRAR_ABUSE_DOMAINS).some((d) => domain.endsWith(`.${d}`));
+    if (isRegistrarAbuseDomain) {
+        return { valid: false, local, domain, isRole, isDisposable: false, reason: `Registrar/abuse domain (${domain})` };
     }
 
     const isDisposable =

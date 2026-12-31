@@ -42,11 +42,11 @@ export const MAILBOX_PRESETS: Record<MailboxProvider, MailboxPreset> = {
     smtpSecure: false,
     imapHost: "imap.gmail.com",
     imapPort: 993,
-    tip: "Enable 2-Step Verification and generate a 16-character Google App Password (spaces are fine).",
+    tip: "Enable 2-Step Verification and generate a 16-character Google App Password (spaces between the 4-character groups are removed automatically).",
     steps: [
       "Turn ON 2-Step Verification in Google Security (Google hides App Passwords until 2FA is enabled).",
       "Open Google App Passwords below — if it redirects, search \"App passwords\" in the top bar of your Google Account.",
-      "Enter \"outbound.ing\" as the App name, click Create, and paste the 16-character password below (spaces are fine).",
+      "Enter \"outbound.ing\" as the App name, click Create, and paste the 16-character password below — any spaces between the 4-character groups are removed automatically.",
     ],
     secondaryHelpUrl: "https://myaccount.google.com/security",
     secondaryHelpText: "1. Enable 2-Step Verification",
@@ -246,6 +246,20 @@ export async function getUserMailboxes(userId: string): Promise<PublicMailboxInf
   });
 }
 
+export function normalizeSmtpPassword(
+  rawPass: string,
+  provider?: string,
+  smtpHost?: string
+): string {
+  const isGoogle =
+    provider === "gmail" ||
+    Boolean(smtpHost && /(^|\.)(gmail|googlemail)\.com$/i.test(smtpHost.trim()));
+  if (isGoogle) {
+    return rawPass.replace(/\s+/g, "");
+  }
+  return rawPass;
+}
+
 export async function getDecryptedUserMailboxes(
   userId: string,
   options?: { onlyActive?: boolean; onlyImap?: boolean }
@@ -261,8 +275,9 @@ export async function getDecryptedUserMailboxes(
 
   const out: DecryptedMailbox[] = [];
   for (const r of rows) {
-    const pass = safeDecrypt(r.smtpPass);
-    if (!pass) continue;
+    const rawPass = safeDecrypt(r.smtpPass);
+    if (!rawPass) continue;
+    const pass = normalizeSmtpPassword(rawPass, r.provider, r.smtpHost);
     out.push({
       id: r.id,
       userId: r.userId,
@@ -315,6 +330,37 @@ function getOrCreateTransporter(cfg: DecryptedMailbox): nodemailer.Transporter {
   const transporter = nodemailer.createTransport(createTransportConfig(cfg, true));
   transporterPool.set(cfg.id, transporter);
   return transporter;
+}
+
+const PERMANENT_SMTP_AUTH_RE =
+  /535[- ]|5\.7\.8|invalid login|badcredentials|username and password not accepted|authentication failed|incorrect authentication data|application-specific password required/i;
+
+export function isPermanentSmtpAuthError(err: unknown): boolean {
+  if (!err) return false;
+  if (typeof err === "string") {
+    return PERMANENT_SMTP_AUTH_RE.test(err);
+  }
+  if (typeof err === "object") {
+    const obj = err as { code?: unknown; responseCode?: unknown; message?: unknown; response?: unknown };
+    if (obj.code === "EAUTH" || obj.responseCode === 535) return true;
+    const text = [
+      typeof obj.message === "string" ? obj.message : "",
+      typeof obj.response === "string" ? obj.response : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    if (text && PERMANENT_SMTP_AUTH_RE.test(text)) return true;
+  }
+  return false;
+}
+
+export function formatSmtpAuthHint(provider: string, rawMsg: string): string {
+  const clean = (rawMsg || "").replace(/\s+/g, " ").trim();
+  if (provider === "gmail" || /gsmtp|google\.com\/mail/i.test(clean)) {
+    return "Gmail rejected the SMTP login (535 BadCredentials). Enable 2-Step Verification and use a 16-character Google App Password (not your regular Google password).";
+  }
+  const snippet = clean ? `: ${clean.slice(0, 140)}` : "";
+  return `SMTP authentication failed${snippet}`.slice(0, 200);
 }
 
 export async function testSmtpConnection(cfg: {
@@ -398,6 +444,9 @@ export async function sendOutboundEmail(
     } catch (err: unknown) {
       lastError = err;
       invalidateMailboxTransporter(cfg.id);
+      if (isPermanentSmtpAuthError(err)) {
+        throw err;
+      }
       if (attempt < MAX_ATTEMPTS) {
         await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
         transporter = getOrCreateTransporter(cfg);

@@ -100,6 +100,12 @@ export default function MailboxesPage() {
   const [editCapRiskAccepted, setEditCapRiskAccepted] = useState(false);
   const [savingCap, setSavingCap] = useState(false);
 
+  // Inline password update state
+  const [editingPassId, setEditingPassId] = useState<string | null>(null);
+  const [editPassValue, setEditPassValue] = useState("");
+  const [savingPass, setSavingPass] = useState(false);
+  const [editPassError, setEditPassError] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/mailboxes", { cache: "no-store" });
@@ -207,9 +213,11 @@ export default function MailboxesPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setNotice({ type: "err", text: data?.error || "Failed to connect mailbox" });
+        const errText = data?.error || "Failed to connect mailbox";
+        setFormTestResult(`Error: ${errText}`);
+        setNotice({ type: "err", text: errText });
       } else {
-        setNotice({ type: "ok", text: `Connected ${fromAddress} (credentials encrypted with AES-256-GCM).` });
+        setNotice({ type: "ok", text: `Connected ${fromAddress} (SMTP verified & credentials encrypted with AES-256-GCM).` });
         setShowAdd(false);
         setAcceptHighVolumeRisk(false);
         setFromAddress("");
@@ -219,6 +227,7 @@ export default function MailboxesPage() {
         await load();
       }
     } catch {
+      setFormTestResult("Error: Network error while saving.");
       setNotice({ type: "err", text: "Network error while saving." });
     } finally {
       setSaving(false);
@@ -250,12 +259,70 @@ export default function MailboxesPage() {
   }
 
   async function handleToggle(mb: MailboxItem) {
-    await fetch("/api/mailboxes", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: mb.id, isActive: !mb.isActive }),
-    });
-    await load();
+    setNotice(null);
+    try {
+      const res = await fetch("/api/mailboxes", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: mb.id, isActive: !mb.isActive }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNotice({
+          type: "err",
+          text: data?.error || `Failed to ${mb.isActive ? "pause" : "enable"} mailbox.`,
+        });
+      } else {
+        setNotice({
+          type: "ok",
+          text: mb.isActive
+            ? `Paused ${mb.fromAddress}.`
+            : `Verified & enabled ${mb.fromAddress}.`,
+        });
+      }
+    } catch {
+      setNotice({ type: "err", text: "Network error while updating mailbox." });
+    } finally {
+      await load();
+    }
+  }
+
+  async function handleSavePass(mb: MailboxItem) {
+    if (!editPassValue.trim()) {
+      setEditPassError("Enter your SMTP / App Password.");
+      return;
+    }
+    setSavingPass(true);
+    setEditPassError(null);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/mailboxes", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: mb.id,
+          smtpPass: editPassValue,
+          isActive: true,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setEditPassError(data?.error || "SMTP verification failed.");
+      } else {
+        setNotice({
+          type: "ok",
+          text: `Updated password, verified SMTP, and enabled ${mb.fromAddress}.`,
+        });
+        setEditingPassId(null);
+        setEditPassValue("");
+        setEditPassError(null);
+        await load();
+      }
+    } catch {
+      setEditPassError("Network error while verifying password.");
+    } finally {
+      setSavingPass(false);
+    }
   }
 
   async function handleSaveCap(mbId: string) {
@@ -487,6 +554,29 @@ export default function MailboxesPage() {
                       <button
                         type="button"
                         onClick={() => {
+                          if (editingPassId === mb.id) {
+                            setEditingPassId(null);
+                            setEditPassValue("");
+                            setEditPassError(null);
+                          } else {
+                            setEditingPassId(mb.id);
+                            setEditPassValue("");
+                            setEditPassError(null);
+                            setEditingCapId(null);
+                          }
+                        }}
+                        className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium ${
+                          mb.lastError || !mb.isActive
+                            ? "bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-300"
+                            : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/10"
+                        }`}
+                      >
+                        <Pencil className="h-3 w-3" />
+                        Update password
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
                           if (editingCapId === mb.id) {
                             setEditingCapId(null);
                             setEditCapRiskAccepted(false);
@@ -494,6 +584,8 @@ export default function MailboxesPage() {
                             setEditingCapId(mb.id);
                             setEditCapValue(mb.dailyCap);
                             setEditCapRiskAccepted(false);
+                            setEditingPassId(null);
+                            setEditPassError(null);
                           }
                         }}
                         className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400"
@@ -592,6 +684,60 @@ export default function MailboxesPage() {
                     </div>
                   )}
                 </div>
+
+                {editingPassId === mb.id && (
+                  <div className="mt-3 space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                      New {presets[mb.provider]?.passwordLabel || "SMTP / App Password"}
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="password"
+                        value={editPassValue}
+                        onChange={(e) => {
+                          setEditPassValue(
+                            mb.provider === "gmail"
+                              ? e.target.value.replace(/\s+/g, "")
+                              : e.target.value
+                          );
+                          if (editPassError) setEditPassError(null);
+                        }}
+                        placeholder="Paste new SMTP / App Password"
+                        className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+                      />
+                      <button
+                        type="button"
+                        disabled={savingPass || !editPassValue.trim()}
+                        onClick={() => handleSavePass(mb)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
+                      >
+                        {savingPass && <Loader2 className="h-3 w-3 animate-spin" />}
+                        Verify & Enable
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingPassId(null);
+                          setEditPassValue("");
+                          setEditPassError(null);
+                        }}
+                        className="rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/5"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                    {mb.provider === "gmail" && (
+                      <p className="text-[11px] text-zinc-500">
+                        Spaces between the 4-character groups are removed automatically.
+                      </p>
+                    )}
+                    {editPassError && (
+                      <p className="rounded-lg bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-700 dark:text-red-400">
+                        {editPassError}
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 {mb.lastError && (
                   <p className="mt-3 rounded-lg bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-700 dark:text-red-400">
@@ -723,10 +869,21 @@ export default function MailboxesPage() {
                   type="password"
                   required
                   value={smtpPass}
-                  onChange={(e) => setSmtpPass(e.target.value)}
+                  onChange={(e) =>
+                    setSmtpPass(
+                      provider === "gmail"
+                        ? e.target.value.replace(/\s+/g, "")
+                        : e.target.value
+                    )
+                  }
                   placeholder="••••••••••••••••"
                   className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
                 />
+                {provider === "gmail" && (
+                  <p className="mt-1 text-[11px] text-zinc-500">
+                    Google shows 4 groups of 4 letters — spaces are removed automatically when pasted.
+                  </p>
+                )}
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">

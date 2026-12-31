@@ -17,6 +17,13 @@ const HOSTING_REGISTRAR_DOMAINS = new Set<string>([
     'sentry.io', 'schemas.org', 'w3.org', 'example.com', 'example.org', 'example.net',
     'privacyguardian.org', 'whoisguard.com', 'withheldforprivacy.com', 'contactprivacy.com',
     'domainsbyproxy.com', 'whoisprivacyprotect.com', 'perfectprivacy.com', 'redactedforprivacy.com',
+    'markmonitor.com', 'cscglobal.com', 'cscdbs.com', 'safenames.net', 'comlaude.com',
+    'corporatedomains.com', '101domain.com', 'brandmonitor.com', 'corsearch.com',
+    'namebright.com', 'dynadot.com', 'sav.com', 'spaceship.com', 'epik.com',
+    'register.com', 'hover.com', 'dreamhost.com', 'secureserver.net', 'registrar-servers.com',
+    'domaincontrol.com', 'whoisprivacycorp.com', 'whoisproxy.com', 'privacyprotect.org',
+    'protecteddomainservices.com', 'proxydomain.com', 'identityprotect.org',
+    'moniker.com', 'key-systems.net', 'rrpproxy.net', 'squarespacedomains.com', 'googledomains.com',
 ]);
 
 const DECISION_MAKER_PREFIXES = new Set([
@@ -28,11 +35,11 @@ const OPS_PREFIXES = new Set([
     'support', 'help', 'admin', 'webmaster', 'privacy', 'legal', 'security', 'billing', 'careers', 'jobs', 'hr',
 ]);
 
-const JUNK_LOCAL_PART_REGEX = /^(example|test|domain|yourname|username|email|sample|noreply|no-reply|donotreply|do-not-reply|mailer-daemon|postmaster|hostmaster|abuse|dmca|unsubscribe|sentry|bounce|root)$/i;
+const JUNK_LOCAL_PART_REGEX = /^(example|test|domain|yourname|username|email|sample|sentry|root)$|(abuse|dmca|takedown|spamtrap|complaints?|phishing|mailer[-_.]?daemon|postmaster|hostmaster|no[-_.]?reply|do[-_.]?not[-_.]?reply|unsubscribe|bounces?|whois|registrar)/i;
 const PLACEHOLDER_DOMAIN_REGEX = /@(example|test|domain|yourdomain|email|sample|sentry|wixpress)\.(com|net|org|io|email)$/i;
 const FREE_MAIL_REGEX = /@(gmail|hotmail|outlook|yahoo|icloud|proton|protonmail|mail\.ru|aol|live)\./i;
 const ASSET_EXT_REGEX = /\.(png|jpg|jpeg|gif|svg|webp|css|js|mjs|cjs|woff2|woff|ttf|eot|mp4|mp3|pdf|zip|ico)$/i;
-const PRIVACY_EMAIL_REGEX = /(privacy|proxy|whoisguard|redacted|withheldforprivacy|contactprivacy|domainsbyproxy|abuse@|registrar)/i;
+const PRIVACY_EMAIL_REGEX = /(privacy|proxy|whoisguard|redacted|withheldforprivacy|contactprivacy|domainsbyproxy|abuse[^@]*@|registrar|markmonitor|cscglobal|safenames|comlaude|corporatedomains)/i;
 
 const PARKED_HTML_PATTERNS: Array<{ re: RegExp; reason: string }> = [
     { re: /this domain is for sale/i, reason: 'Domain for-sale landing page' },
@@ -431,6 +438,12 @@ export async function fetchRdapContactEmail(domain: string): Promise<string | nu
         const walkEntities = (entities: unknown) => {
             if (!Array.isArray(entities)) return;
             for (const ent of entities) {
+                const roles = Array.isArray((ent as { roles?: unknown }).roles)
+                    ? (ent as { roles: unknown[] }).roles.map(r => String(r).toLowerCase())
+                    : [];
+                if (roles.some(r => r === 'registrar' || r === 'abuse' || r === 'reseller' || r === 'noc')) {
+                    continue;
+                }
                 const vcard = (ent as { vcardArray?: unknown[] })?.vcardArray;
                 if (Array.isArray(vcard) && Array.isArray(vcard[1])) {
                     for (const prop of vcard[1]) {
