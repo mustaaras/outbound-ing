@@ -1,5 +1,5 @@
 import { TLD_KEYWORDS } from '@/lib/tld-keywords';
-import { generateLlmText, getConfiguredLlmInfo, stripJsonFences } from '@/lib/outbound/llm';
+import { generateLlmText, getConfiguredLlmInfo, getLlmStats, stripJsonFences } from '@/lib/outbound/llm';
 
 export interface DomainAnalysis {
     sellDomain: string;
@@ -441,7 +441,7 @@ Return strictly valid JSON with this exact shape:
             buyerPersonas: cleanList(parsed.buyerPersonas, 4, fallback.buyerPersonas),
             searchQueries: cleanList(parsed.searchQueries, 5, fallback.searchQueries),
             upgradeAngles: cleanList(parsed.upgradeAngles, 4, fallback.upgradeAngles),
-            llmUsed: `${llmInfo.provider}:${llmInfo.model}`,
+            llmUsed: getLlmStats().lastModelUsed || `${llmInfo.provider}:${llmInfo.model}`,
         };
     } catch (err) {
         console.warn('[Outbound Analyzer] Failed to parse LLM JSON, using deterministic analysis:', err);

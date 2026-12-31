@@ -115,7 +115,7 @@ export function buildHomeJsonLd() {
           "MX, disposable, trap & fallback email verification",
           "Personalized plain-text 1-to-1 AI outreach pitches",
           "24/7 Portfolio Autopilot with queue priority rules",
-          "Per-mailbox pacing (3-minute minimum gap + randomized jitter)",
+          "Per-mailbox pacing (10-minute minimum gap + randomized jitter)",
           "Read-only IMAP reply & bounce detection",
           "AES-256-GCM encrypted credentials",
           "Weekly Campaign Dispatch report",
@@ -254,7 +254,7 @@ ${buildPricingMarkdownTable()}
 ## Security & Deliverability
 - **Credential Encryption:** SMTP/IMAP passwords and Afternic/Spaceship API keys are encrypted at rest with AES-256-GCM.
 - **Read-Only IMAP Sync:** Reply and bounce detection uses strictly read-only IMAP (\`EXAMINE\` + \`BODY.PEEK\`).
-- **Human-Like Send Pacing:** Mandatory 3-minute minimum delay per mailbox plus 15–60 seconds of randomized jitter (configurable up to 60 minutes).
+- **Human-Like Send Pacing:** Mandatory 10-minute minimum delay per mailbox plus 30–120 seconds of randomized jitter (configurable up to 60 minutes).
 - **High-Volume Warning:** Setting a mailbox or Autopilot cap above 80 emails/day requires explicit risk acknowledgment.
 - **Deliverability Transparency:** Inbox vs. spam placement depends on sender reputation, DNS authentication (SPF, DKIM, DMARC), provider rules, and recipient filters.
 

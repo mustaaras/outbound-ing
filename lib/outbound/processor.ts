@@ -39,8 +39,8 @@ import {
 } from "@/lib/outbound/verifier";
 import { syncAllActiveUsersImap } from "@/lib/outbound/imap-sync";
 
-export const MIN_SEND_GAP_SECONDS = 180; // Hard 3-minute floor across all plans
-export const DEFAULT_SEND_GAP_SECONDS = 300; // Safe 5-minute default
+export const MIN_SEND_GAP_SECONDS = 600; // Hard 10-minute floor across all plans
+export const DEFAULT_SEND_GAP_SECONDS = 600; // Safe 10-minute default
 export const MAX_SEND_GAP_SECONDS = 3600; // 60-minute max
 export const DEFAULT_AUTOPILOT_SCOPES = [...ALL_CAMPAIGN_SCOPES];
 export const DAILY_SEND_CAP = Math.max(
@@ -474,7 +474,7 @@ export interface PortfolioAutopilotSummary {
 export function getDefaultAutopilotConfig(): AutopilotConfigData {
   return {
     enabled: false,
-    sendGapSeconds: 300,
+    sendGapSeconds: DEFAULT_SEND_GAP_SECONDS,
     dailySendCap: HIGH_VOLUME_DAILY_CAP_THRESHOLD,
     minFitScore: 70,
     followUpEnabled: true,
@@ -1601,7 +1601,7 @@ async function executeSendPhase(batchSize: number): Promise<OutboundAction[]> {
 
       const sentAt = new Date();
       lastSentByMailbox.set(sendMailbox.id, sentAt);
-      const jitterMs = 15_000 + Math.floor(Math.random() * 45_000);
+      const jitterMs = 30_000 + Math.floor(Math.random() * 90_000);
       nextSendAllowedByMailbox.set(
         sendMailbox.id,
         new Date(sentAt.getTime() + sendGapSeconds * 1000 + jitterMs)

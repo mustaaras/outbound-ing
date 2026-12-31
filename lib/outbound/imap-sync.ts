@@ -2,6 +2,7 @@ import tls from "tls";
 import { db } from "@/lib/db";
 import {
   getDecryptedUserMailboxes,
+  invalidateMailboxTransporter,
   type DecryptedMailbox,
 } from "@/lib/outbound/mailer";
 import { sendReplyDetectedEmail } from "@/lib/transactional-email";
@@ -237,6 +238,138 @@ export async function recordBouncedEmail(
   }
 
   return { updatedJobs: matchedJobs.length, campaignIds };
+}
+
+const SENDER_POLICY_BLOCK_REGEX =
+  /appears suspicious and wasn'?t delivered|message blocked|550[- ]5\.7\.1[^\n]{0,120}(?:unsolicited|spam|suspicious|blocked|policy|bulk)|daily user sending quota exceeded|sending limit exceeded|reached a limit for sending mail|unusual rate of unsolicited|temporarily blocked from sending/i;
+
+export function isSenderSidePolicyBlock(
+  subject: string,
+  rawBody: string
+): boolean {
+  const cleanBody = (rawBody || "")
+    .replace(/=\r?\n/g, "")
+    .replace(/=3D/gi, "=")
+    .replace(/=20/g, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const combined = `${(subject || "").trim()} ${cleanBody}`;
+  return SENDER_POLICY_BLOCK_REGEX.test(combined);
+}
+
+async function recordSenderPolicyBlock(params: {
+  emails: string[];
+  mailbox: DecryptedMailbox;
+  userId: string;
+  dsnDate: Date | null;
+}): Promise<{ updatedJobs: number }> {
+  const cleanEmails = Array.from(
+    new Set(
+      params.emails
+        .map((e) => (e || "").trim().toLowerCase())
+        .filter((e) => e.includes("@"))
+    )
+  );
+  if (cleanEmails.length === 0) return { updatedJobs: 0 };
+
+  const validDsnTime =
+    params.dsnDate && !Number.isNaN(params.dsnDate.getTime())
+      ? params.dsnDate.getTime()
+      : null;
+
+  const candidateJobs = await db.outboundJob.findMany({
+    where: {
+      OR: cleanEmails.map((em) => ({
+        targetEmail: { equals: em, mode: "insensitive" as const },
+      })),
+      status: { in: ["sent", "followed_up"] },
+      campaign: { userId: params.userId },
+    },
+    select: {
+      id: true,
+      campaignId: true,
+      domainName: true,
+      targetEmail: true,
+      sentAt: true,
+    },
+  });
+
+  const matchedJobs = candidateJobs.filter((j) => {
+    if (validDsnTime !== null && j.sentAt) {
+      if (j.sentAt.getTime() > validDsnTime + 10 * 60_000) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  if (matchedJobs.length === 0) return { updatedJobs: 0 };
+
+  const blockReason =
+    "Blocked by sender mail provider outbound spam filter (not an invalid recipient) — let mailbox rest 24–48h before retrying.";
+
+  await db.outboundJob.updateMany({
+    where: { id: { in: matchedJobs.map((j) => j.id) } },
+    data: {
+      status: "failed",
+      followUpAt: null,
+      error: blockReason,
+    },
+  });
+
+  for (const job of matchedJobs) {
+    await db.outboundEvent
+      .create({
+        data: {
+          campaignId: job.campaignId,
+          level: "error",
+          scope: "bounce",
+          message: `Outbound filter blocked delivery to ${job.targetEmail} (${job.domainName}) — prospect kept clean (not suppressed).`,
+        },
+      })
+      .catch(() => undefined);
+  }
+
+  const nowMs = Date.now();
+  const hasRecentSend = matchedJobs.some(
+    (j) => j.sentAt && nowMs - j.sentAt.getTime() <= 12 * 60 * 60 * 1000
+  );
+
+  if (hasRecentSend) {
+    const pauseNote =
+      "Auto-paused: provider blocked outgoing mail as suspicious / rate-limited. Let this mailbox rest 24–48h before re-enabling.";
+    invalidateMailboxTransporter(params.mailbox.id);
+    await db.outboundMailbox
+      .update({
+        where: { id: params.mailbox.id },
+        data: { isActive: false, lastError: pauseNote },
+      })
+      .catch(() => undefined);
+
+    const remainingActive = await db.outboundMailbox.count({
+      where: { userId: params.userId, isActive: true },
+    });
+    if (remainingActive === 0) {
+      await db.outboundCampaign.updateMany({
+        where: { userId: params.userId, status: "running" },
+        data: { status: "paused" },
+      });
+      const primaryCampaignId = matchedJobs[0].campaignId;
+      await db.outboundEvent
+        .create({
+          data: {
+            campaignId: primaryCampaignId,
+            level: "error",
+            scope: "mailer",
+            message: `Auto-paused mailbox ${params.mailbox.fromAddress} and active campaign(s) after provider outbound block. Let the mailbox rest 24–48h before resuming.`,
+          },
+        })
+        .catch(() => undefined);
+    }
+  }
+
+  return { updatedJobs: matchedJobs.length };
 }
 
 function quoteImapString(val: string): string {
@@ -596,21 +729,54 @@ async function syncSingleMailbox(
           ownAddresses,
           activeTargets
         );
-        if (bouncedList.length === 0) {
+        let bodyParsed = "";
+        if (
+          bouncedList.length === 0 ||
+          bouncedList.some((a) => activeTargets.has(a))
+        ) {
           const bodyRaw = await session
             .command(`UID FETCH ${msg.uid} (BODY.PEEK[TEXT]<0.4096>)`, 8_000)
             .catch(() => "");
-          const bodyParsed = parseFetchResponse(bodyRaw)[0]?.body || "";
-          bouncedList = extractBouncedEmailsFromMessage(
-            msg.headers,
-            bodyParsed,
-            ownAddresses,
-            activeTargets
-          );
+          bodyParsed = parseFetchResponse(bodyRaw)[0]?.body || "";
+          if (bouncedList.length === 0) {
+            bouncedList = extractBouncedEmailsFromMessage(
+              msg.headers,
+              bodyParsed,
+              ownAddresses,
+              activeTargets
+            );
+          }
         }
 
-        for (const addr of bouncedList) {
-          if (!activeTargets.has(addr)) continue;
+        const matchedTargets = bouncedList.filter((addr) =>
+          activeTargets.has(addr)
+        );
+        if (matchedTargets.length === 0) continue;
+
+        if (isSenderSidePolicyBlock(subject, bodyParsed)) {
+          const rawDate = getHeaderValue(msg.headers, "Date");
+          const parsedDate = rawDate ? new Date(rawDate) : null;
+          const dsnDate =
+            parsedDate && !Number.isNaN(parsedDate.getTime())
+              ? parsedDate
+              : null;
+          const res = await recordSenderPolicyBlock({
+            emails: matchedTargets,
+            mailbox: mb,
+            userId,
+            dsnDate,
+          });
+          if (res.updatedJobs > 0) {
+            bouncesFound += res.updatedJobs;
+            for (const addr of matchedTargets) {
+              activeTargets.delete(addr);
+              replyEligibleTargets.delete(addr);
+            }
+          }
+          continue;
+        }
+
+        for (const addr of matchedTargets) {
           const res = await recordBouncedEmail(
             addr,
             "Hard bounce (Mail Delivery Subsystem)",

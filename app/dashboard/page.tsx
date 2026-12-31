@@ -392,8 +392,8 @@ function CampaignsInner() {
           </span>
           <select
             aria-label="Send pacing interval"
-            title="Safe send pacing between emails (+15–60s random jitter)"
-            value={system?.sendGapSeconds ?? 300}
+            title="Safe send pacing between emails (+30–120s random jitter)"
+            value={Math.max(600, system?.sendGapSeconds ?? 600)}
             onChange={(e) =>
               patchCampaign({
                 action: "set_send_gap",
@@ -402,13 +402,14 @@ function CampaignsInner() {
             }
             className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-200"
           >
-            <option value={180}>Every 3 min (Min)</option>
-            <option value={300}>Every 5 min (Recommended)</option>
-            <option value={600}>Every 10 min</option>
+            <option value={600}>Every 10 min (Standard / Min)</option>
             <option value={900}>Every 15 min</option>
+            <option value={1200}>Every 20 min</option>
             <option value={1800}>Every 30 min</option>
+            <option value={3600}>Every 60 min</option>
             {system?.sendGapSeconds &&
-              ![180, 300, 600, 900, 1800].includes(system.sendGapSeconds) && (
+              system.sendGapSeconds >= 600 &&
+              ![600, 900, 1200, 1800, 3600].includes(system.sendGapSeconds) && (
                 <option value={system.sendGapSeconds}>
                   Every {Math.round(system.sendGapSeconds / 60)} min
                 </option>

@@ -175,7 +175,7 @@ model AutopilotConfig {
   id                String   @id @default(cuid())
   userId            String   @unique
   enabled           Boolean  @default(false)
-  sendGapSeconds    Int      @default(300)
+  sendGapSeconds    Int      @default(600)
   dailySendCap      Int      @default(80)
   minFitScore       Int      @default(70)
   followUpEnabled   Boolean  @default(true)

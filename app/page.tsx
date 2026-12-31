@@ -258,7 +258,7 @@ export default async function LandingPage() {
               Human-like Send Pacing
             </h3>
             <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-              Outgoing emails wait at least 3 minutes plus 15–60s of randomized
+              Outgoing emails wait at least 10 minutes plus 30–120s of randomized
               jitter between sends per mailbox — never bulk-blasted — to protect
               each mailbox and domain reputation from rate limits and spam
               triggers.

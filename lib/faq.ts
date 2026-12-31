@@ -70,7 +70,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         question: "Why is there a time delay between outgoing emails?",
         featured: true,
         answer: [
-          "Every connected mailbox enforces a mandatory minimum gap of 3 minutes between outgoing emails, plus 15–60 seconds of randomized jitter (with a 5-minute default that you can increase up to 60 minutes).",
+          "Every connected mailbox enforces a mandatory minimum gap of 10 minutes between outgoing emails, plus 30–120 seconds of randomized jitter (configurable up to 60 minutes).",
           "Burst-sending dozens of cold emails in seconds triggers provider rate limits, spam filters, and account suspensions. Human-like pacing with randomized intervals keeps each mailbox behaving like a real person sending 1-to-1 emails.",
         ],
       },
