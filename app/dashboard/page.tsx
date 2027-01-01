@@ -1211,7 +1211,7 @@ function CampaignsInner() {
                         <MoreHorizontal className="h-4 w-4" />
                       </button>
                       {menuOpen && (
-                        <div className="absolute right-0 z-30 mt-1 w-48 rounded-xl border border-zinc-200 bg-white p-1 shadow-lg dark:border-white/10 dark:bg-[#16161b]">
+                        <div className="absolute right-0 z-20 mt-1 w-48 rounded-xl border border-zinc-200 bg-white p-1 shadow-lg dark:border-white/10 dark:bg-[#16161b]">
                           {canFindMore && (
                             <button
                               type="button"

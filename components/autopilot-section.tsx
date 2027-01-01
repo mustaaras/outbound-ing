@@ -501,7 +501,7 @@ export function AutopilotSection({
       {/* Slide-Over Settings Drawer */}
       {drawerOpen && (
         <div
-          className="fixed inset-0 z-50 flex justify-end"
+          className="fixed inset-0 z-[60] flex items-end justify-end pt-10 sm:items-stretch sm:pt-0"
           role="dialog"
           aria-modal="true"
           aria-labelledby="autopilot-drawer-title"
@@ -510,9 +510,18 @@ export function AutopilotSection({
             className="absolute inset-0 bg-black/55 backdrop-blur-xs"
             onClick={onCloseDrawer}
           />
-          <aside className="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-zinc-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#0f0f13]">
+          <aside className="relative z-10 flex max-h-[calc(100dvh-2.5rem)] w-full flex-col overflow-hidden rounded-t-2xl border-t border-zinc-200 bg-white shadow-2xl sm:h-dvh sm:max-h-none sm:max-w-lg sm:rounded-none sm:border-t-0 sm:border-l dark:border-white/10 dark:bg-[#0f0f13]">
+            {/* Mobile top grab handle */}
+            <button
+              type="button"
+              onClick={onCloseDrawer}
+              aria-label="Close Autopilot drawer"
+              className="flex w-full shrink-0 items-center justify-center pt-2.5 pb-1 sm:hidden"
+            >
+              <span className="h-1.5 w-10 rounded-full bg-zinc-300 dark:bg-white/20" />
+            </button>
             {/* Drawer Header */}
-            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-200 px-5 py-4 dark:border-white/10">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-200 px-4 py-3 sm:px-5 sm:py-4 dark:border-white/10">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <AutopilotOrbIcon className="h-5 w-5 shrink-0" />
@@ -533,7 +542,7 @@ export function AutopilotSection({
                 type="button"
                 onClick={onCloseDrawer}
                 aria-label="Close Autopilot drawer"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-white/10 dark:hover:text-white"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-700 transition hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10 dark:hover:text-white"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -716,9 +725,9 @@ function AutopilotDrawerForm({
             <form
               id="autopilot-settings-form"
               onSubmit={handleSave}
-              className="flex flex-1 flex-col overflow-hidden"
+              className="flex min-h-0 flex-1 flex-col overflow-hidden"
             >
-              <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+              <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 sm:py-5">
                 {activeMailboxCount === 0 && (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
                     Autopilot requires at least 1 active sending mailbox.{" "}
@@ -927,7 +936,7 @@ function AutopilotDrawerForm({
                             setAcceptHighVolumeRisk(false);
                           }
                         }}
-                        className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+                        className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
                       />
                     </div>
                     <div>
@@ -942,7 +951,7 @@ function AutopilotDrawerForm({
                         onChange={(e) =>
                           setFollowUpDelayDays(Number(e.target.value))
                         }
-                        className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+                        className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
                       />
                     </div>
                   </div>
@@ -966,7 +975,7 @@ function AutopilotDrawerForm({
                       onChange={(e) =>
                         setQueuePriority(e.target.value as PortfolioPriority)
                       }
-                      className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-white"
+                      className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-zinc-900 dark:text-white"
                     >
                       {PORTFOLIO_PRIORITIES.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -988,7 +997,7 @@ function AutopilotDrawerForm({
                       onChange={(e) =>
                         setOutreachStyle(e.target.value as OutreachStyle)
                       }
-                      className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-zinc-900 dark:text-white"
+                      className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-zinc-900 dark:text-white"
                     >
                       {OUTREACH_STYLES.map((st) => (
                         <option key={st.id} value={st.id}>
@@ -1035,7 +1044,7 @@ function AutopilotDrawerForm({
                             onChange={(e) =>
                               setSendGapMinutes(Number(e.target.value))
                             }
-                            className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+                            className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
                           />
                         </div>
                         <div>
@@ -1050,7 +1059,7 @@ function AutopilotDrawerForm({
                             onChange={(e) =>
                               setMinFitScore(Number(e.target.value))
                             }
-                            className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+                            className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
                           />
                         </div>
                         <div>
@@ -1064,7 +1073,7 @@ function AutopilotDrawerForm({
                             onChange={(e) =>
                               setMinDomainPrice(Number(e.target.value))
                             }
-                            className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-2 text-sm text-zinc-900 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+                            className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-2 text-base text-zinc-900 focus:border-emerald-500 focus:outline-none sm:text-sm dark:border-white/10 dark:bg-white/5 dark:text-white"
                           />
                         </div>
                       </div>
@@ -1119,7 +1128,7 @@ function AutopilotDrawerForm({
                           value={exclusionsText}
                           onChange={(e) => setExclusionsText(e.target.value)}
                           placeholder="mybrand.com, test-keyword"
-                          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white"
+                          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none sm:text-xs dark:border-white/10 dark:bg-white/5 dark:text-white"
                         />
                       </div>
 
@@ -1152,7 +1161,7 @@ function AutopilotDrawerForm({
                               ? "e.g. Keep the tone casual and founder-to-founder; mention lease-to-own options."
                               : "Upgrade to Starter ($5/mo) to add custom instructions for AI-drafted 1-to-1 pitches."
                           }
-                          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-white"
+                          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-base text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:text-xs dark:border-white/10 dark:bg-white/5 dark:text-white"
                         />
                       </div>
                     </div>
@@ -1203,20 +1212,20 @@ function AutopilotDrawerForm({
               </div>
 
               {/* Sticky Footer */}
-              <div className="flex shrink-0 items-center justify-end gap-2 border-t border-zinc-200 bg-white px-5 py-3.5 dark:border-white/10 dark:bg-[#0f0f13]">
+              <div className="flex shrink-0 items-center justify-end gap-2 border-t border-zinc-200 bg-white px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3.5 dark:border-white/10 dark:bg-[#0f0f13]">
                 <button
                   type="button"
                   onClick={onCloseDrawer}
-                  className="rounded-lg border border-zinc-200 px-4 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/5"
+                  className="inline-flex min-h-[42px] flex-1 items-center justify-center rounded-lg border border-zinc-200 px-4 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 sm:flex-none dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/5"
                 >
-                  Cancel
+                  Close
                 </button>
                 <button
                   type="submit"
                   disabled={
                     saving || (needsHighVolumeRisk && !acceptHighVolumeRisk)
                   }
-                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-60"
+                  className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-60 sm:flex-none"
                 >
                   {saving ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />

@@ -22,6 +22,7 @@ import {
   hasMxRecord,
 } from "@/lib/outbound/scraper";
 import { generatePersonalizedPitch } from "@/lib/outbound/ai";
+import { normalizeSubjectKey, pickPoolSubject } from "@/lib/outbound/subjects";
 import {
   normalizeOutreachStyle,
   normalizePortfolioPriority,
@@ -1788,6 +1789,7 @@ async function executeSendPhase(batchSize: number): Promise<OutboundAction[]> {
           angle: job.angle,
           sourceNote: job.sourceNote,
           isFollowUp: true,
+          originalSubject: job.subject,
           outreachStyle: job.campaign.outreachStyle,
           customInstructions: job.campaign.customInstructions,
         });
@@ -2139,6 +2141,44 @@ async function executeEnrichPhase(
   }
   if (claimedJobs.length === 0) return [];
 
+  const claimedCampaignIds = Array.from(new Set(claimedJobs.map((j) => j.campaignId)));
+  const existingSubjectRows = await db.outboundJob.findMany({
+    where: {
+      campaignId: { in: claimedCampaignIds },
+      subject: { not: "" },
+    },
+    select: {
+      campaignId: true,
+      subject: true,
+    },
+  });
+
+  const subjectStateByCampaign = new Map<
+    string,
+    {
+      assignedCount: number;
+      persistedSubjects: Set<string>;
+      usedSubjects: Set<string>;
+    }
+  >();
+  for (const campId of claimedCampaignIds) {
+    subjectStateByCampaign.set(campId, {
+      assignedCount: 0,
+      persistedSubjects: new Set<string>(),
+      usedSubjects: new Set<string>(),
+    });
+  }
+  for (const row of existingSubjectRows) {
+    const st = subjectStateByCampaign.get(row.campaignId);
+    if (!st) continue;
+    st.assignedCount += 1;
+    const key = normalizeSubjectKey(row.subject);
+    if (key) {
+      st.persistedSubjects.add(key);
+      st.usedSubjects.add(key);
+    }
+  }
+
   return mapWithConcurrency(
     claimedJobs,
     PHASE2_CONCURRENCY,
@@ -2344,6 +2384,29 @@ async function executeEnrichPhase(
         upgradeAngles?: string[];
       } | null;
       const jobPlan = planByCampaignId.get(job.campaignId) ?? PLANS.free;
+      let campState = subjectStateByCampaign.get(job.campaignId);
+      if (!campState) {
+        campState = {
+          assignedCount: 0,
+          persistedSubjects: new Set<string>(),
+          usedSubjects: new Set<string>(),
+        };
+        subjectStateByCampaign.set(job.campaignId, campState);
+      }
+      const reservedSubject = pickPoolSubject({
+        sellDomain,
+        targetDomain,
+        companyName: enriched.companyName || job.companyName,
+        outreachStyle: job.campaign.outreachStyle,
+        askingPrice: job.campaign.askingPrice,
+        campaignId: job.campaignId,
+        slotIndex: campState.assignedCount,
+        usedSubjects: campState.usedSubjects,
+      });
+      const reservedKey = normalizeSubjectKey(reservedSubject);
+      campState.assignedCount += 1;
+      if (reservedKey) campState.usedSubjects.add(reservedKey);
+
       const pitch = await generatePersonalizedPitch({
         sellDomain,
         targetDomain,
@@ -2364,9 +2427,14 @@ async function executeEnrichPhase(
           ? job.campaign.customInstructions
           : null,
         useAi: jobPlan.aiEnabled,
+        campaignId: job.campaignId,
+        forcedSubject: reservedSubject,
       });
 
       if (pitch.skipped) {
+        if (reservedKey && !campState.persistedSubjects.has(reservedKey)) {
+          campState.usedSubjects.delete(reservedKey);
+        }
         const skipReason = pitch.skipReason || "Not a relevant buyer";
         await db.outboundJob.update({
           where: { id: job.id },
