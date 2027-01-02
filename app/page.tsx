@@ -9,6 +9,7 @@ import { auth } from "@/auth";
 import { BrandLogo } from "@/components/brand-logo";
 import { DynamicBackground } from "@/components/dynamic-background";
 import { FaqAccordion } from "@/components/faq-accordion";
+import { HeroOutboundPreview } from "@/components/hero-outbound-preview";
 import {
   AfternicFeedIcon,
   AutopilotOrbIcon,
@@ -108,29 +109,28 @@ export default async function LandingPage() {
             </a>
           </nav>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-            <ThemeToggle />
             {isSignedIn ? (
               <Link
                 href="/dashboard"
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400 sm:px-4 sm:py-2 sm:text-sm"
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-normal text-zinc-950 transition hover:bg-emerald-400 sm:px-3 sm:py-1.5 sm:text-xs"
               >
-                <LayoutDashboard className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                <LayoutDashboard className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                 Dashboard
               </Link>
             ) : (
               <>
                 <Link
                   href="/login"
-                  className="whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:text-zinc-900 sm:px-3.5 sm:py-2 sm:text-sm dark:text-zinc-300 dark:hover:text-white"
+                  className="whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-normal text-zinc-700 hover:text-zinc-900 sm:px-2.5 sm:py-1.5 sm:text-xs dark:text-zinc-300 dark:hover:text-white"
                 >
                   Sign in
                 </Link>
                 <Link
                   href="/signup"
-                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400 sm:gap-1.5 sm:px-4 sm:py-2 sm:text-sm"
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-normal text-zinc-950 transition hover:bg-emerald-400 sm:px-3 sm:py-1.5 sm:text-xs"
                 >
                   Start free
-                  <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                  <ArrowRight className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                 </Link>
               </>
             )}
@@ -139,61 +139,66 @@ export default async function LandingPage() {
       </header>
 
       {/* Hero */}
-      <section className="relative z-10 overflow-hidden border-b border-zinc-200 py-14 sm:py-28 dark:border-white/10">
-        <div className="relative mx-auto max-w-4xl px-4 text-center sm:px-6">
-          <div className="mb-6 inline-block rounded-none border border-zinc-300 bg-white/80 px-3.5 py-1.5 text-xs font-medium tracking-wide text-zinc-700 backdrop-blur-sm dark:border-white/15 dark:bg-zinc-950/75 dark:text-zinc-200">
-            Built for domain investors & brokers
+      <section className="relative z-10 overflow-hidden border-b border-zinc-200 py-10 sm:py-16 lg:py-20 dark:border-white/10">
+        <div className="relative mx-auto grid max-w-6xl items-center gap-8 px-4 sm:gap-10 sm:px-6 lg:grid-cols-12 lg:gap-10">
+          <div className="min-w-0 text-center lg:col-span-6 lg:text-left">
+            <div className="mb-5 inline-block rounded-none border border-zinc-300 bg-white/80 px-3.5 py-1.5 text-xs font-medium tracking-wide text-zinc-700 backdrop-blur-sm dark:border-white/15 dark:bg-zinc-950/75 dark:text-zinc-200">
+              Built for domain investors &amp; brokers
+            </div>
+            <h1 className="text-3xl font-bold leading-[1.1] tracking-tight text-zinc-900 sm:text-5xl lg:text-[3.25rem] dark:text-white">
+              Turn your domain portfolio into direct end-user sales on{" "}
+              <span className="bg-gradient-to-r from-emerald-500 to-teal-500 bg-clip-text text-transparent dark:from-emerald-400 dark:to-teal-300">
+                autopilot
+              </span>
+            </h1>
+            <p className="mx-auto mt-4 max-w-xl text-base text-zinc-700 sm:mt-5 sm:text-lg lg:mx-0 dark:text-zinc-200">
+              Bulk upload your domains or sync straight from{" "}
+              <strong className="text-zinc-900 dark:text-white">your marketplaces</strong>. Our
+              autonomous engine finds qualified buyers, verifies their email, and
+              sends human-sounding outreach from your own mailbox.
+            </p>
+            <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:mt-8 sm:flex-row lg:justify-start">
+              <Link
+                href={isSignedIn ? "/dashboard" : "/signup"}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-6 py-3.5 text-sm font-semibold text-zinc-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 sm:w-auto"
+              >
+                {isSignedIn ? (
+                  <>
+                    <LayoutDashboard className="h-4 w-4" />
+                    Open Dashboard
+                  </>
+                ) : (
+                  <>
+                    Launch your first campaign
+                    <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </Link>
+              <a
+                href="#pipeline"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-6 py-3.5 text-sm font-medium text-zinc-800 backdrop-blur-md transition hover:bg-zinc-100 sm:w-auto dark:border-white/15 dark:bg-zinc-950/70 dark:text-zinc-100 dark:hover:bg-zinc-900/85"
+              >
+                See how the engine works
+              </a>
+            </div>
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-zinc-600 lg:justify-start dark:text-zinc-300">
+              <span className="inline-flex items-center gap-1.5">
+                <EncryptedVaultIcon className="h-4 w-4" />
+                AES-256-GCM encrypted credentials
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <PortfolioSyncIcon className="h-4 w-4" />
+                Zero marketplace lock-in
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <AutopilotOrbIcon className="h-4 w-4" />
+                24/7 background autopilot
+              </span>
+            </div>
           </div>
-          <h1 className="text-3xl font-bold leading-[1.12] tracking-tight text-zinc-900 sm:text-6xl dark:text-white">
-            Turn your domain portfolio into direct end-user sales on{" "}
-            <span className="bg-gradient-to-r from-emerald-500 to-teal-500 bg-clip-text text-transparent dark:from-emerald-400 dark:to-teal-300">
-              autopilot
-            </span>
-          </h1>
-          <p className="mx-auto mt-4 max-w-2xl text-base text-zinc-700 sm:mt-6 sm:text-lg dark:text-zinc-200">
-            Bulk upload your domains or sync straight from{" "}
-            <strong className="text-zinc-900 dark:text-white">Afternic</strong> and{" "}
-            <strong className="text-zinc-900 dark:text-white">Spaceship SellerHub</strong>. Our
-            autonomous engine finds qualified buyers, verifies their email, and
-            sends human-sounding outreach from your own mailbox.
-          </p>
-          <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:mt-9 sm:flex-row">
-            <Link
-              href={isSignedIn ? "/dashboard" : "/signup"}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-6 py-3.5 text-sm font-semibold text-zinc-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 sm:w-auto"
-            >
-              {isSignedIn ? (
-                <>
-                  <LayoutDashboard className="h-4 w-4" />
-                  Open Dashboard
-                </>
-              ) : (
-                <>
-                  Launch your first campaign
-                  <ArrowRight className="h-4 w-4" />
-                </>
-              )}
-            </Link>
-            <a
-              href="#pipeline"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-6 py-3.5 text-sm font-medium text-zinc-800 backdrop-blur-md transition hover:bg-zinc-100 sm:w-auto dark:border-white/15 dark:bg-zinc-950/70 dark:text-zinc-100 dark:hover:bg-zinc-900/85"
-            >
-              See how the engine works
-            </a>
-          </div>
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-zinc-600 dark:text-zinc-300">
-            <span className="inline-flex items-center gap-1.5">
-              <EncryptedVaultIcon className="h-4 w-4" />
-              AES-256-GCM encrypted credentials
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <PortfolioSyncIcon className="h-4 w-4" />
-              Zero marketplace lock-in
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <AutopilotOrbIcon className="h-4 w-4" />
-              24/7 background autopilot
-            </span>
+
+          <div className="min-w-0 w-full lg:col-span-6">
+            <HeroOutboundPreview />
           </div>
         </div>
       </section>
@@ -448,7 +453,7 @@ export default async function LandingPage() {
             <BrandLogo size="sm" />
           </Link>
           <p>© {new Date().getFullYear()} HttpsLabs LLC · outbound.ing</p>
-          <div className="flex items-center gap-5">
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2.5">
             <Link href="/faq" className="hover:text-zinc-900 dark:hover:text-zinc-300">
               FAQ
             </Link>
@@ -475,6 +480,7 @@ export default async function LandingPage() {
                 </Link>
               </>
             )}
+            <ThemeToggle />
           </div>
         </div>
       </footer>

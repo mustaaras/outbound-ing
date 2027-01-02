@@ -63,12 +63,20 @@ export default function PrivacyPage() {
               3. Third-Party Services
             </h2>
             <p className="mt-2">
-              We use Brevo for transactional emails (welcome, password reset, billing, reply alerts, and optional weekly campaign dispatches), Stripe for subscription billing, Cloudflare Turnstile for bot protection, and configured LLM providers to generate outreach drafts. We never sell your personal data or domain portfolio.
+              We use Brevo for transactional emails (welcome, password reset, billing, reply alerts, and optional weekly campaign dispatches), Stripe for subscription billing, Cloudflare Turnstile for bot protection, Cloudflare Web Analytics for privacy-first, cookieless traffic measurement, and configured LLM providers to generate outreach drafts. We never sell your personal data or domain portfolio.
             </p>
           </section>
           <section>
             <h2 className="text-base font-semibold text-zinc-900 dark:text-white">
-              4. Data Deletion & Contact
+              4. Cookies &amp; Analytics
+            </h2>
+            <p className="mt-2">
+              outbound.ing uses only strictly necessary cookies and local browser storage required to operate the service: authentication session and CSRF protection cookies, Cloudflare Turnstile bot protection, and your light/dark theme preference. For traffic measurement, we use Cloudflare Web Analytics, which operates without cookies or cross-site tracking to provide aggregated visit statistics. We do not use advertising pixels, cross-site tracking cookies, or third-party analytics cookies.
+            </p>
+          </section>
+          <section>
+            <h2 className="text-base font-semibold text-zinc-900 dark:text-white">
+              5. Data Deletion &amp; Contact
             </h2>
             <p className="mt-2">
               You may disconnect mailboxes, remove API keys, or delete campaigns at any time inside your dashboard. To request full account deletion or exercise privacy rights, contact HttpsLabs LLC at{" "}
