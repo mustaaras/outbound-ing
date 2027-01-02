@@ -542,7 +542,7 @@ export function HeroOutboundPreview() {
 
   return (
     <div
-      className="relative mx-auto min-w-0 w-full max-w-xl text-left"
+      className="relative mx-auto min-w-0 w-full max-w-3xl text-left"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
