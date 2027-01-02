@@ -9,7 +9,6 @@ import { auth } from "@/auth";
 import { BrandLogo } from "@/components/brand-logo";
 import { DynamicBackground } from "@/components/dynamic-background";
 import { FaqAccordion } from "@/components/faq-accordion";
-import { HeroOutboundPreview } from "@/components/hero-outbound-preview";
 import {
   AfternicFeedIcon,
   AutopilotOrbIcon,
@@ -139,7 +138,7 @@ export default async function LandingPage() {
       </header>
 
       {/* Hero */}
-      <section className="relative z-10 overflow-hidden border-b border-zinc-200 py-12 sm:py-20 dark:border-white/10">
+      <section className="relative z-10 overflow-hidden border-b border-zinc-200 py-14 sm:py-28 dark:border-white/10">
         <div className="relative mx-auto max-w-4xl px-4 text-center sm:px-6">
           <div className="mb-5 inline-block rounded-none border border-zinc-300 bg-white/80 px-3.5 py-1.5 text-xs font-medium tracking-wide text-zinc-700 backdrop-blur-sm sm:mb-6 dark:border-white/15 dark:bg-zinc-950/75 dark:text-zinc-200">
             Built for domain investors &amp; brokers
@@ -194,10 +193,6 @@ export default async function LandingPage() {
               24/7 background autopilot
             </span>
           </div>
-        </div>
-
-        <div className="relative mx-auto mt-10 max-w-3xl px-4 sm:mt-14 sm:px-6">
-          <HeroOutboundPreview />
         </div>
       </section>
 
